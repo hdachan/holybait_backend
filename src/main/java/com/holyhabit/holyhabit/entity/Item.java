@@ -61,4 +61,15 @@ public class Item {
     protected void onCreate() {
         this.createdAt = LocalDateTime.now();
     }
+
+    // 관리자 사이트에서 수정 (type·item_key·is_default는 앱 그림·기본 지급과 묶여 있어 바꾸지 않음)
+    public void adminUpdate(String name, String description, Integer priceKrw, String productId,
+                            Integer sortOrder, Boolean isActive) {
+        this.name = name;
+        this.description = description;
+        this.priceKrw = priceKrw;
+        this.productId = productId;
+        this.sortOrder = sortOrder;
+        this.isActive = isActive;
+    }
 }

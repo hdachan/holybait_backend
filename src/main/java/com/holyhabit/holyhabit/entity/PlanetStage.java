@@ -28,4 +28,6 @@ public class PlanetStage {
     @Column(nullable = false)
     @Builder.Default
     private int sortOrder = 1; // 탐험 구역 순서 (1, 2, 3...)
+
+    public void changeSortOrder(int sortOrder) { this.sortOrder = sortOrder; }
 }

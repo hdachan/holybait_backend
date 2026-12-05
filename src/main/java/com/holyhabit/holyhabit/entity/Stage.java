@@ -35,4 +35,16 @@ public class Stage {
     private long requiredSteps = 0L;
 
     private String imageKey;       // Flutter 이미지 키
+
+    // 관리자 사이트에서 수정
+    public void adminUpdate(String name, String description, int minLevel, int maxLevel,
+                            int shoeCoinCost, long requiredSteps, String imageKey) {
+        this.name = name;
+        this.description = description;
+        this.minLevel = minLevel;
+        this.maxLevel = maxLevel;
+        this.shoeCoinCost = shoeCoinCost;
+        this.requiredSteps = requiredSteps;
+        this.imageKey = imageKey;
+    }
 }

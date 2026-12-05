@@ -26,6 +26,7 @@ public class JwtFilter extends OncePerRequestFilter {
     private final JwtProvider jwtProvider;
     private final UserRepository userRepository;
     private final ObjectMapper objectMapper;
+    private final AdminChecker adminChecker;
 
     // 토큰 검사를 하지 않는 공개 경로 (SecurityConfig permitAll 과 맞춤)
     private static final List<String> PUBLIC_PATHS = List.of(
@@ -89,7 +90,7 @@ public class JwtFilter extends OncePerRequestFilter {
                     return;
                 }
 
-                CustomUserDetails userDetails = new CustomUserDetails(user);
+                CustomUserDetails userDetails = new CustomUserDetails(user, adminChecker.isAdmin(user));
                 UsernamePasswordAuthenticationToken authentication =
                         new UsernamePasswordAuthenticationToken(
                                 userDetails, null, userDetails.getAuthorities());

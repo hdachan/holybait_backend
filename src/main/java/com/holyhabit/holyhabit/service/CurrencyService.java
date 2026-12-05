@@ -17,7 +17,7 @@ import java.time.ZoneId;
 @RequiredArgsConstructor
 public class CurrencyService {
 
-    private static final int DAILY_SHOE_COIN_CAP = 20;
+    public static final int DAILY_SHOE_COIN_CAP = 20;
     private static final ZoneId KST = ZoneId.of("Asia/Seoul");
 
     private final UserCurrencyRepository userCurrencyRepository;

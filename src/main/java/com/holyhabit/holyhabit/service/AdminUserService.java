@@ -1,0 +1,265 @@
+package com.holyhabit.holyhabit.service;
+
+import com.holyhabit.holyhabit.controller.dto.AdminDtos.*;
+import com.holyhabit.holyhabit.entity.*;
+import com.holyhabit.holyhabit.repository.*;
+import jakarta.persistence.EntityManager;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.*;
+
+/**
+ * 관리자 사이트: 유저 조회·정지·재화·아이템 (2026-12-05)
+ * - 값을 바꾸는 작업은 모두 admin_logs 에 기록 (같은 트랜잭션)
+ * - 재화 조정은 currency_logs 에 넣지 않음: source 칸이 enum 이라 새 값(ADMIN)을 넣으려면
+ *   운영 DB 칸 변경이 필요할 수 있음(미확인) → 대신 admin_logs 에 전·후 값을 남김.
+ *   currency_logs 는 하루 상한 계산에 쓰이므로 관리자 지급이 상한에 섞이지 않는 장점도 있음
+ */
+@Service
+@RequiredArgsConstructor
+public class AdminUserService {
+
+    private static final int PAGE_SIZE_MAX = 100;
+
+    private final EntityManager em;
+    private final UserRepository userRepository;
+    private final UserCurrencyRepository userCurrencyRepository;
+    private final CharacterStatRepository characterStatRepository;
+    private final ItemRepository itemRepository;
+    private final UserItemRepository userItemRepository;
+    private final RefreshTokenRepository refreshTokenRepository;
+    private final AdminLogService adminLogService;
+
+    // ── 목록·검색 ──
+
+    @Transactional(readOnly = true)
+    public UserPage search(String query, int page, int size) {
+        int s = Math.max(1, Math.min(size, PAGE_SIZE_MAX));
+        int p = Math.max(0, page);
+        String q = query == null ? "" : query.trim().toLowerCase();
+
+        String where = "";
+        Long idQuery = null;
+        if (!q.isEmpty()) {
+            where = " WHERE LOWER(u.nickname) LIKE :like OR LOWER(u.email) LIKE :like OR u.uuid = :raw";
+            if (q.matches("\\d{1,18}")) {
+                idQuery = Long.parseLong(q);
+                where += " OR u.id = :id";
+            }
+        }
+
+        var listQuery = em.createQuery("SELECT u FROM User u" + where + " ORDER BY u.id DESC", User.class);
+        var countQuery = em.createQuery("SELECT COUNT(u) FROM User u" + where, Long.class);
+        if (!q.isEmpty()) {
+            String like = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
+            listQuery.setParameter("like", like).setParameter("raw", query.trim());
+            countQuery.setParameter("like", like).setParameter("raw", query.trim());
+            if (idQuery != null) {
+                listQuery.setParameter("id", idQuery);
+                countQuery.setParameter("id", idQuery);
+            }
+        }
+        List<UserRow> rows = listQuery.setFirstResult(p * s).setMaxResults(s).getResultList()
+                .stream().map(AdminUserService::row).toList();
+        return new UserPage(rows, countQuery.getSingleResult(), p, s);
+    }
+
+    // ── 상세 ──
+
+    @Transactional(readOnly = true)
+    public UserDetail detail(Long userId) {
+        User u = findUser(userId);
+
+        CurrencyInfo currency = userCurrencyRepository.findByUserId(userId)
+                .map(c -> new CurrencyInfo(c.getGold(), c.getShoeCoin()))
+                .orElse(null);
+
+        List<CharacterInfo> characters = characterStatRepository.findAllByUserId(userId).stream()
+                .sorted(Comparator.comparing(CharacterStat::getId))
+                .map(cs -> new CharacterInfo(cs.getId(), cs.getCharacter().getName(),
+                        cs.getCharacter().getImageKey(), cs.getLevel(), cs.getExp(),
+                        cs.getAtk(), cs.getDef(), cs.getMaxHp(), cs.isActive()))
+                .toList();
+
+        // 아이템: 전체 아이템 목록에 이 유저가 가졌는지·착용했는지 표시
+        Map<Long, UserItem> owned = new HashMap<>();
+        em.createQuery("SELECT ui FROM UserItem ui JOIN FETCH ui.item WHERE ui.user.id = :id", UserItem.class)
+                .setParameter("id", userId).getResultList()
+                .forEach(ui -> owned.put(ui.getItem().getId(), ui));
+        Set<String> typesWithEquipped = new HashSet<>();
+        owned.values().stream().filter(ui -> Boolean.TRUE.equals(ui.getEquipped()))
+                .forEach(ui -> typesWithEquipped.add(ui.getItem().getType()));
+        List<ItemOwnership> items = em.createQuery(
+                        "SELECT i FROM Item i ORDER BY i.type, i.sortOrder, i.id", Item.class)
+                .getResultList().stream()
+                .map(i -> {
+                    UserItem ui = owned.get(i.getId());
+                    boolean isDefault = Boolean.TRUE.equals(i.getIsDefault());
+                    boolean equipped = ui != null ? Boolean.TRUE.equals(ui.getEquipped())
+                            : (isDefault && !typesWithEquipped.contains(i.getType())); // 착용 행이 없으면 기본 이펙트 착용으로 봄 (ItemService 규칙)
+                    return new ItemOwnership(i.getId(), i.getType(), i.getItemKey(), i.getName(),
+                            isDefault, ui != null || isDefault, equipped,
+                            ui != null ? ui.getSource() : (isDefault ? "DEFAULT" : null),
+                            ui != null ? ui.getAcquiredAt() : null);
+                })
+                .toList();
+
+        long workoutCount = em.createQuery(
+                        "SELECT COUNT(w) FROM WorkoutLog w WHERE w.user.id = :id", Long.class)
+                .setParameter("id", userId).getSingleResult();
+        List<WorkoutInfo> workouts = em.createQuery(
+                        "SELECT w FROM WorkoutLog w LEFT JOIN FETCH w.exercise WHERE w.user.id = :id " +
+                                "ORDER BY w.loggedAt DESC", WorkoutLog.class)
+                .setParameter("id", userId).setMaxResults(10).getResultList().stream()
+                .map(w -> new WorkoutInfo(w.getId(),
+                        w.getExercise() != null ? w.getExercise().getName() : "(알 수 없음)",
+                        w.getLoggedAt()))
+                .toList();
+
+        List<BattleInfo> battles = em.createQuery(
+                        "SELECT b FROM Battle b JOIN FETCH b.monster WHERE b.user.id = :id ORDER BY b.id DESC",
+                        Battle.class)
+                .setParameter("id", userId).setMaxResults(10).getResultList().stream()
+                .map(b -> new BattleInfo(b.getId(), b.getMonster().getName(), b.getResult().name(),
+                        b.isRewardsClaimed(), b.getCreatedAt()))
+                .toList();
+
+        List<StepInfo> steps = em.createQuery(
+                        "SELECT s FROM StepLog s WHERE s.user.id = :id ORDER BY s.loggedDate DESC", StepLog.class)
+                .setParameter("id", userId).setMaxResults(14).getResultList().stream()
+                .map(s -> new StepInfo(s.getLoggedDate(), s.getStepCount()))
+                .toList();
+
+        List<LoginInfo> logins = em.createQuery(
+                        "SELECT l FROM LoginHistory l WHERE l.user.id = :id ORDER BY l.id DESC", LoginHistory.class)
+                .setParameter("id", userId).setMaxResults(10).getResultList().stream()
+                .map(l -> new LoginInfo(l.getCreatedAt(), l.getStatus().name(), l.getIpAddress(),
+                        l.getDeviceInfo()))
+                .toList();
+
+        return new UserDetail(row(u), u.getUuid(), u.getSlotCount(), u.isConsentCompleted(),
+                u.isMarketingAgreed(), u.getDeletedAt(), currency, characters, items, workoutCount,
+                workouts, battles, steps, logins);
+    }
+
+    // ── 정지 / 해제 ──
+
+    @Transactional
+    public UserDetail changeStatus(Long adminUserId, Long userId, StatusRequest req, String ip) {
+        User u = findUser(userId);
+        String reason = AdminSupport.text(req.reason(), "사유", 200, true);
+        UserStatus next;
+        try {
+            next = UserStatus.valueOf(req.status() == null ? "" : req.status().trim());
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("상태는 ACTIVE(정상) 또는 BANNED(정지)만 고를 수 있어요.");
+        }
+        if (next == UserStatus.DELETED) {
+            throw new IllegalArgumentException("탈퇴 처리는 관리자 사이트에서 할 수 없어요.");
+        }
+        if (u.getStatus() == UserStatus.DELETED) {
+            throw new IllegalArgumentException("탈퇴한 계정은 상태를 바꿀 수 없어요.");
+        }
+        if (u.getId().equals(adminUserId)) {
+            throw new IllegalArgumentException("내 계정은 정지할 수 없어요.");
+        }
+        if (u.getStatus() == next) {
+            throw new IllegalArgumentException("이미 그 상태예요.");
+        }
+
+        UserStatus before = u.getStatus();
+        u.changeStatusByAdmin(next);
+        if (next == UserStatus.BANNED) {
+            // 재발급도 막음. 이미 받은 access 토큰은 JwtFilter 가 요청마다 상태를 확인해 바로 403_001
+            refreshTokenRepository.revokeAllByUserId(userId);
+        }
+        adminLogService.record(adminUserId, next == UserStatus.BANNED ? "USER_BAN" : "USER_UNBAN",
+                "user#" + userId, before + " → " + next + " / 사유: " + reason, ip);
+        return detail(userId);
+    }
+
+    // ── 재화 더하기·빼기 ──
+
+    @Transactional
+    public UserDetail adjustCurrency(Long adminUserId, Long userId, CurrencyRequest req, String ip) {
+        User u = findUser(userId);
+        if (u.getStatus() == UserStatus.DELETED) {
+            throw new IllegalArgumentException("탈퇴한 계정에는 지급할 수 없어요.");
+        }
+        int gold = req.gold() == null ? 0 : AdminSupport.number(req.gold(), "골드", -1_000_000, 1_000_000);
+        int coin = req.shoeCoin() == null ? 0
+                : AdminSupport.number(req.shoeCoin(), "신발코인", -100_000, 100_000);
+        if (gold == 0 && coin == 0) throw new IllegalArgumentException("바꿀 양을 입력해 주세요.");
+        String reason = AdminSupport.text(req.reason(), "사유", 200, true);
+
+        UserCurrency c = userCurrencyRepository.findByUserIdWithLock(userId)
+                .orElseThrow(() -> new IllegalArgumentException("이 유저의 재화 정보가 없어요. (앱에 한 번도 들어오지 않은 계정)"));
+        int goldBefore = c.getGold();
+        int coinBefore = c.getShoeCoin();
+        if (gold != 0) c.addGold(gold);          // 0 아래로는 내려가지 않음 (UserCurrency)
+        if (coin != 0) c.addShoeCoin(coin);
+        userCurrencyRepository.flush();          // @Version 충돌이면 여기서 실패 → 기록도 남지 않음
+
+        adminLogService.record(adminUserId, "USER_CURRENCY", "user#" + userId,
+                new AdminSupport.Diff()
+                        .add("골드", goldBefore, c.getGold())
+                        .add("신발코인", coinBefore, c.getShoeCoin())
+                        + " / 사유: " + reason, ip);
+        return detail(userId);
+    }
+
+    // ── 아이템 지급·회수 ──
+
+    @Transactional
+    public UserDetail grantItem(Long adminUserId, Long userId, ItemGrantRequest req, String ip) {
+        User u = findUser(userId);
+        if (u.getStatus() == UserStatus.DELETED) {
+            throw new IllegalArgumentException("탈퇴한 계정에는 지급할 수 없어요.");
+        }
+        String reason = AdminSupport.text(req.reason(), "사유", 200, true);
+        if (req.itemId() == null) throw new IllegalArgumentException("아이템을 골라 주세요.");
+        Item item = itemRepository.findById(req.itemId())
+                .orElseThrow(() -> new IllegalArgumentException("아이템을 찾을 수 없어요."));
+        if (Boolean.TRUE.equals(item.getIsDefault())) {
+            throw new IllegalArgumentException("기본 아이템은 모두가 이미 가지고 있어요.");
+        }
+        if (userItemRepository.findByUserIdAndItemId(userId, item.getId()).isPresent()) {
+            throw new IllegalArgumentException("이미 가진 아이템이에요.");
+        }
+        userItemRepository.save(UserItem.builder()
+                .user(u).item(item).quantity(1).equipped(false).source("ADMIN").build());
+        adminLogService.record(adminUserId, "USER_ITEM_GRANT", "user#" + userId,
+                item.getName() + " (" + item.getItemKey() + ") 지급 / 사유: " + reason, ip);
+        return detail(userId);
+    }
+
+    @Transactional
+    public UserDetail revokeItem(Long adminUserId, Long userId, Long itemId, String reason, String ip) {
+        findUser(userId);
+        String why = AdminSupport.text(reason, "사유", 200, true);
+        UserItem ui = userItemRepository.findByUserIdAndItemId(userId, itemId)
+                .orElseThrow(() -> new IllegalArgumentException("이 유저가 가진 아이템이 아니에요."));
+        Item item = ui.getItem();
+        boolean wasEquipped = Boolean.TRUE.equals(ui.getEquipped());
+        userItemRepository.delete(ui);
+        // 착용 중이었으면 착용 행이 없어져 기본 이펙트(불꽃 베기) 착용으로 돌아감 (ItemService 규칙)
+        adminLogService.record(adminUserId, "USER_ITEM_REVOKE", "user#" + userId,
+                item.getName() + " (" + item.getItemKey() + ") 회수"
+                        + (wasEquipped ? ", 착용 중이었음 → 기본 이펙트" : "") + " / 사유: " + why, ip);
+        return detail(userId);
+    }
+
+    // ── 공통 ──
+
+    private User findUser(Long userId) {
+        return userRepository.findById(userId)
+                .orElseThrow(() -> new IllegalArgumentException("유저를 찾을 수 없어요."));
+    }
+
+    private static UserRow row(User u) {
+        return new UserRow(u.getId(), u.getNickname(), u.getEmail(), u.getStatus().name(),
+                u.getCreatedAt(), u.getLastLoginAt(), u.getTotalSteps());
+    }
+}

@@ -97,6 +97,9 @@ public class User {
 
     public void updateNickname(String nickname) { this.nickname = nickname; }
 
+    // 관리자 사이트: 정지(BANNED) / 해제(ACTIVE). 탈퇴(DELETED)는 여기서 바꾸지 않음 (AdminUserService)
+    public void changeStatusByAdmin(UserStatus status) { this.status = status; }
+
     public boolean expandSlot() {
         if (this.slotCount >= 10) return false;
         this.slotCount++;

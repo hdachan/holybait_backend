@@ -19,7 +19,7 @@ public class StepService {
 
     private static final int DAILY_SHOE_COIN_CAP = 20;
     private static final int STEPS_PER_COIN = 1000;
-    private static final int MAX_DAILY_STEPS = 100_000;      // 하루 최대 인정 걸음
+    public static final int MAX_DAILY_STEPS = 100_000;      // 하루 최대 인정 걸음
     private static final int MAX_STEP_LOG_DAYS_AGO = 3;      // 며칠 전 날짜까지 저장 허용
     private static final ZoneId KST = ZoneId.of("Asia/Seoul");
 

@@ -37,4 +37,14 @@ public class Planet {
     void prePersist() {
         this.createdAt = LocalDateTime.now();
     }
+
+    // 관리자 사이트에서 수정
+    public void adminUpdate(String name, String description, String imageKey, String theme,
+                            boolean isActive) {
+        this.name = name;
+        this.description = description;
+        this.imageKey = imageKey;
+        this.theme = theme;
+        this.isActive = isActive;
+    }
 }

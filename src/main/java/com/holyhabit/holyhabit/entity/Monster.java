@@ -58,4 +58,24 @@ public class Monster {
     @Column(nullable = false)
     @Builder.Default
     private double dropChance = 0.0;
+
+    // 관리자 사이트에서 수정
+    public void adminUpdate(Stage stage, String name, int level, int hp, int atk, int def,
+                            int expReward, int goldReward, double doubleAttackChance,
+                            String imageKey, String attackEffect,
+                            GameCharacter dropCharacter, double dropChance) {
+        this.stage = stage;
+        this.name = name;
+        this.level = level;
+        this.hp = hp;
+        this.atk = atk;
+        this.def = def;
+        this.expReward = expReward;
+        this.goldReward = goldReward;
+        this.doubleAttackChance = doubleAttackChance;
+        this.imageKey = imageKey;
+        this.attackEffect = attackEffect;
+        this.dropCharacter = dropCharacter;
+        this.dropChance = dropChance;
+    }
 }

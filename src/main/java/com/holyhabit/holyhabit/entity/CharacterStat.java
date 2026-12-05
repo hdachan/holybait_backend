@@ -91,30 +91,22 @@ public class CharacterStat {
         return levelsGained;
     }
 
-    // 레벨업 스탯 랜덤 성장
-    // bear:   atk +2~+4, def +2~+4, hp +18~+25
+    // 레벨업 스탯 랜덤 성장 (범위는 growthRange, 관리자 사이트 캐릭터 화면도 같은 값을 보여 줌)
     // dragon: atk +3~+6, def +1~+2, hp +10~+18
     // knight: atk +1~+3, def +3~+6, hp +22~+35
-    private void applyLevelUpGrowth() {
-        String imageKey = this.character.getImageKey();
+    // 그 외(holy 등): atk +2~+4, def +2~+4, hp +18~+25
+    public static int[] growthRange(String imageKey) {
+        // {atkMin, atkMax, defMin, defMax, hpMin, hpMax}
+        if ("char_dragon".equals(imageKey)) return new int[]{3, 6, 1, 2, 10, 18};
+        if ("char_knight".equals(imageKey)) return new int[]{1, 3, 3, 6, 22, 35};
+        return new int[]{2, 4, 2, 4, 18, 25};
+    }
 
-        switch (imageKey) {
-            case "char_dragon" -> {
-                this.atk   += 3 + random.nextInt(4);   // +3 ~ +6
-                this.def   += 1 + random.nextInt(2);   // +1 ~ +2
-                this.maxHp += 10 + random.nextInt(9);  // +10 ~ +18
-            }
-            case "char_knight" -> {
-                this.atk   += 1 + random.nextInt(3);   // +1 ~ +3
-                this.def   += 3 + random.nextInt(4);   // +3 ~ +6
-                this.maxHp += 22 + random.nextInt(14); // +22 ~ +35
-            }
-            default -> { // char_bear
-                this.atk   += 2 + random.nextInt(3);  // +2 ~ +4
-                this.def   += 2 + random.nextInt(3);  // +2 ~ +4
-                this.maxHp += 18 + random.nextInt(8); // +18 ~ +25
-            }
-        }
+    private void applyLevelUpGrowth() {
+        int[] g = growthRange(this.character.getImageKey());
+        this.atk   += g[0] + random.nextInt(g[1] - g[0] + 1);
+        this.def   += g[2] + random.nextInt(g[3] - g[2] + 1);
+        this.maxHp += g[4] + random.nextInt(g[5] - g[4] + 1);
 
         // 레벨업 시 HP 전체 회복
         this.hp = this.maxHp;

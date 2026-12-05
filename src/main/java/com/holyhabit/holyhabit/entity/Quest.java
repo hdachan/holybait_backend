@@ -55,4 +55,16 @@ public class Quest {
     protected void onCreate() {
         this.createdAt = LocalDateTime.now();
     }
+
+    // 관리자 사이트에서 수정 (type·action_type은 유저 진행 기록과 묶여 있어 바꾸지 않음)
+    public void adminUpdate(String title, String description, Integer targetCount,
+                            Integer rewardGold, Integer rewardExp, Integer sortOrder, Boolean isActive) {
+        this.title = title;
+        this.description = description;
+        this.targetCount = targetCount;
+        this.rewardGold = rewardGold;
+        this.rewardExp = rewardExp;
+        this.sortOrder = sortOrder;
+        this.isActive = isActive;
+    }
 }

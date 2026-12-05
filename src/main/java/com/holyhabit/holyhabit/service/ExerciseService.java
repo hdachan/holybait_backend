@@ -18,7 +18,7 @@ public class ExerciseService {
     private final UserRepository userRepository;
 
     // 앱의 부위 선택지와 같음
-    private static final List<String> TARGETS = List.of("하체", "가슴", "등", "어깨", "팔");
+    public static final List<String> TARGETS = List.of("하체", "가슴", "등", "어깨", "팔");
 
     // 전체 운동 목록 조회 (앱 제공 + 내 커스텀)
     @Transactional(readOnly = true)

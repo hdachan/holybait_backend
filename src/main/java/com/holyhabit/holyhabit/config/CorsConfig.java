@@ -17,6 +17,7 @@ public class CorsConfig {
         config.setAllowCredentials(true);
         config.setAllowedOrigins(List.of(
                 "http://localhost:3000",
+                "http://localhost:5173",   // 관리자 사이트 (React, 내 PC, 2026-12-04)
                 "http://localhost"
         ));
         config.setAllowedHeaders(List.of("*"));

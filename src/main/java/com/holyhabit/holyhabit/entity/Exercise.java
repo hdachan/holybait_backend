@@ -42,6 +42,13 @@ public class Exercise {
         this.target = target;
     }
 
+    // 관리자 사이트: 기본 운동 이름·부위·숨기기 (2026-12-05)
+    public void adminUpdate(String name, String target, boolean hidden) {
+        this.name = name;
+        this.target = target;
+        this.hidden = hidden;
+    }
+
     public void hide() {
         this.hidden = true;
     }

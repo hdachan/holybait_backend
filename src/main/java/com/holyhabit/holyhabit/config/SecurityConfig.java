@@ -2,7 +2,10 @@ package com.holyhabit.holyhabit.config;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.holyhabit.holyhabit.repository.UserRepository;
+import com.holyhabit.holyhabit.security.AdminChecker;
 import com.holyhabit.holyhabit.security.JwtFilter;
+import com.holyhabit.holyhabit.security.MaintenanceFilter;
+import com.holyhabit.holyhabit.service.AppSettingService;
 import com.holyhabit.holyhabit.security.JwtProvider;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
@@ -21,6 +24,8 @@ public class SecurityConfig {
     private final JwtProvider jwtProvider;
     private final UserRepository userRepository;
     private final ObjectMapper objectMapper;
+    private final AdminChecker adminChecker;
+    private final AppSettingService appSettingService;
 
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
@@ -36,11 +41,18 @@ public class SecurityConfig {
                                 "/app/version",   // 로그인 전 스플래시에서 호출
                                 "/error"          // 예외 발생 시 실제 에러가 403으로 가려지지 않도록
                         ).permitAll()
+                        // 관리자 사이트 API: 설정 admin.emails 의 계정만 (AdminChecker, 2026-12-04)
+                        .requestMatchers("/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated()
                 )
                 .addFilterBefore(
-                        new JwtFilter(jwtProvider, userRepository, objectMapper),
+                        new JwtFilter(jwtProvider, userRepository, objectMapper, adminChecker),
                         UsernamePasswordAuthenticationFilter.class
+                )
+                // 점검 모드: 토큰 확인(관리자 여부) 다음에 (2026-12-05)
+                .addFilterAfter(
+                        new MaintenanceFilter(appSettingService, objectMapper),
+                        JwtFilter.class
                 );
 
         return http.build();
