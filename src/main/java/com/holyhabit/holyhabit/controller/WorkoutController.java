@@ -33,10 +33,17 @@ public class WorkoutController {
 
     // 운동 기록 저장
     @PostMapping
-    public ResponseEntity<WorkoutResponse> saveWorkout(
+    public ResponseEntity<?> saveWorkout(
             @RequestBody WorkoutRequest request,
             @AuthenticationPrincipal CustomUserDetails userDetails
     ) {
+        // 앱 따라하기(튜토리얼) 저장: 운동 기록은 안 건드림(연습 숫자가 남거나 오늘 진짜 기록을 덮어쓰지 않게),
+        // 코인 없음, 튜토리얼 퀘스트 '첫 운동 기록하기'만 완료
+        if (request.isTutorial()) {
+            workoutService.saveTutorial(userDetails.getUserId(), request.getRoutineExerciseId());
+            return ResponseEntity.ok(java.util.Map.of("grantedShoeCoin", 0, "tutorial", true));
+        }
+
         List<WorkoutService.SetRequest> sets = request.getSets().stream()
                 .map(s -> new WorkoutService.SetRequest(
                         s.getWeightKg(), s.getReps(), s.isDropset()))

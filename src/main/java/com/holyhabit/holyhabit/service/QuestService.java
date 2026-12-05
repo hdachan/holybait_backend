@@ -146,6 +146,14 @@ public class QuestService {
         progressPeriodQuest(userId, "weekly", thisWeekPeriodKey(), actionType, amount);
     }
 
+    // 기간 없는 퀘스트(튜토리얼 등)만 진행 — 일일·주간은 건드리지 않음 (앱 따라하기 저장용)
+    @Transactional
+    public void progressTutorialQuest(Long userId, String actionType) {
+        List<UserQuest> targets = userQuestRepository
+                .findInProgressByUserIdAndActionType(userId, actionType, null);
+        applyProgress(userId, targets, 1);
+    }
+
     private void progressPeriodQuest(Long userId, String type, String periodKey,
                                      String actionType, int amount) {
         for (int attempt = 1; attempt <= 2; attempt++) {

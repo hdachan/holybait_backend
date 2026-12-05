@@ -194,6 +194,14 @@ public class WorkoutService {
     }
 
     public record SetRequest(BigDecimal weightKg, Integer reps, boolean isDropset) {}
+    // 따라하기(튜토리얼) 저장: 기록·코인 없이 튜토리얼 퀘스트 '첫 운동 기록하기'만 진행
+    // 일일·주간 '운동 1회' 퀘스트는 안 올림 (연습으로 보상 받기 방지)
+    @Transactional
+    public void saveTutorial(Long userId, Long routineExerciseId) {
+        getOwnedRoutineExercise(userId, routineExerciseId); // 본인 루틴의 운동인지만 확인
+        questService.progressTutorialQuest(userId, "log_workout");
+    }
+
     public record SaveResult(WorkoutLog log, int grantedShoeCoin) {}
 
     // 운동 통계
