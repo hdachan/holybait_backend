@@ -4,6 +4,7 @@ import com.holyhabit.holyhabit.controller.dto.RecentSetsResponse;
 import com.holyhabit.holyhabit.controller.dto.WorkoutHistoryDetailResponse;
 import com.holyhabit.holyhabit.controller.dto.WorkoutHistoryResponse;
 import com.holyhabit.holyhabit.controller.dto.WorkoutSummaryResponse;
+import com.holyhabit.holyhabit.controller.dto.WorkoutDayEntryResponse;
 import com.holyhabit.holyhabit.controller.dto.WorkoutRequest;
 import com.holyhabit.holyhabit.controller.dto.WorkoutResponse;
 import com.holyhabit.holyhabit.entity.WorkoutLog;
@@ -94,6 +95,20 @@ public class WorkoutController {
     ) {
         return ResponseEntity.ok(
                 workoutService.getSummary(userDetails.getUserId()));
+    }
+
+    // 운동 결과(통계·리포트) 화면: 기간 안의 운동 기록
+    // GET /workouts/days?from=2026-11-01&to=2026-12-31 (둘 다 포함, 최대 100일)
+    @GetMapping("/days")
+    public ResponseEntity<List<WorkoutDayEntryResponse>> getDayEntries(
+            @RequestParam @org.springframework.format.annotation.DateTimeFormat(
+                    iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate from,
+            @RequestParam @org.springframework.format.annotation.DateTimeFormat(
+                    iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate to,
+            @AuthenticationPrincipal CustomUserDetails userDetails
+    ) {
+        return ResponseEntity.ok(
+                workoutService.getDayEntries(userDetails.getUserId(), from, to));
     }
 
     // 내가 운동한 종목 목록 (전체 기록용)

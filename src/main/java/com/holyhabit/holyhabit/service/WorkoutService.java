@@ -3,6 +3,7 @@ package com.holyhabit.holyhabit.service;
 import com.holyhabit.holyhabit.controller.dto.WorkoutHistoryDetailResponse;
 import com.holyhabit.holyhabit.controller.dto.WorkoutHistoryResponse;
 import com.holyhabit.holyhabit.controller.dto.WorkoutSummaryResponse;
+import com.holyhabit.holyhabit.controller.dto.WorkoutDayEntryResponse;
 import com.holyhabit.holyhabit.entity.*;
 import com.holyhabit.holyhabit.repository.*;
 import lombok.RequiredArgsConstructor;
@@ -193,6 +194,33 @@ public class WorkoutService {
         return result;
     }
 
+    // 운동 결과 화면: from ~ to (둘 다 포함) 날짜의 운동 기록
+    static final int MAX_RANGE_DAYS = 100;
+
+    @Transactional(readOnly = true)
+    public List<WorkoutDayEntryResponse> getDayEntries(Long userId, LocalDate from, LocalDate to) {
+        if (to.isBefore(from)) {
+            throw new IllegalArgumentException("기간이 올바르지 않습니다.");
+        }
+        if (from.plusDays(MAX_RANGE_DAYS).isBefore(to)) {
+            throw new IllegalArgumentException("한 번에 " + MAX_RANGE_DAYS + "일까지만 볼 수 있습니다.");
+        }
+        DateTimeFormatter timeFmt = DateTimeFormatter.ofPattern("HH:mm");
+        return workoutLogRepository
+                .findAllInRange(userId, from.atStartOfDay(), to.plusDays(1).atStartOfDay())
+                .stream()
+                .map(l -> new WorkoutDayEntryResponse(
+                        l.getLoggedAt().toLocalDate().format(DATE_FMT),
+                        l.getLoggedAt().format(timeFmt),
+                        l.getExercise().getId(),
+                        l.getExercise().getName(),
+                        l.getExercise().getTarget(),
+                        l.getRoutineExercise() != null
+                                ? l.getRoutineExercise().getRoutine().getName()
+                                : null))
+                .toList();
+    }
+
     public record SetRequest(BigDecimal weightKg, Integer reps, boolean isDropset) {}
     // 따라하기(튜토리얼) 저장: 기록·코인 없이 튜토리얼 퀘스트 '첫 운동 기록하기'만 진행
     // 일일·주간 '운동 1회' 퀘스트는 안 올림 (연습으로 보상 받기 방지)
@@ -220,16 +248,17 @@ public class WorkoutService {
                 .collect(Collectors.toSet());
         int thisWeekCount = thisWeekDates.size();
 
-        // 연속 운동 일수
-        Set<LocalDate> allDates = allLogs.stream()
+        // 연속 운동 — 운동한 날만 셈, 하루 쉬는 건 괜찮고 이틀 연속 쉬면 끊김 (날짜는 자정 기준)
+        List<LocalDate> workoutDates = allLogs.stream()
                 .map(l -> l.getLoggedAt().toLocalDate())
-                .collect(Collectors.toSet());
-        int streakDays = 0;
-        LocalDate check = todayKst;
-        while (allDates.contains(check)) {
-            streakDays++;
-            check = check.minusDays(1);
-        }
+                .filter(d -> !d.isAfter(todayKst))
+                .distinct()
+                .sorted()
+                .toList();
+        Streak streak = calculateStreak(workoutDates, todayKst);
+        String lastWorkoutDate = workoutDates.isEmpty()
+                ? null
+                : workoutDates.get(workoutDates.size() - 1).format(DATE_FMT);
 
         // 총 운동 종목 수 (중복 제거)
         long totalExercises = allLogs.stream()
@@ -238,6 +267,31 @@ public class WorkoutService {
                 .count();
 
         return new WorkoutSummaryResponse(
-                thisWeekCount, streakDays, (int) totalExercises);
+                thisWeekCount, streak.current(), (int) totalExercises,
+                streak.best(), lastWorkoutDate);
+    }
+
+    // 다음 운동까지 날짜 차이가 이 값 이하면 이어짐 (2 = 사이에 하루 쉼까지 허용)
+    static final int MAX_STREAK_GAP_DAYS = 2;
+
+    public record Streak(int current, int best) {}
+
+    // dates: 운동한 날짜 (중복 없음, 오래된 순, 오늘 이후 없음)
+    // 오늘 아직 운동 안 했어도 어제·그제 운동했으면 이어지는 중 (오늘이 안 끝났으니까)
+    static Streak calculateStreak(List<LocalDate> dates, LocalDate today) {
+        if (dates.isEmpty()) return new Streak(0, 0);
+
+        int best = 1;
+        int run = 1;
+        for (int i = 1; i < dates.size(); i++) {
+            long gap = dates.get(i - 1).until(dates.get(i), java.time.temporal.ChronoUnit.DAYS);
+            run = gap <= MAX_STREAK_GAP_DAYS ? run + 1 : 1;
+            best = Math.max(best, run);
+        }
+
+        LocalDate last = dates.get(dates.size() - 1);
+        long sinceLast = last.until(today, java.time.temporal.ChronoUnit.DAYS);
+        int current = sinceLast <= MAX_STREAK_GAP_DAYS ? run : 0;
+        return new Streak(current, best);
     }
 }

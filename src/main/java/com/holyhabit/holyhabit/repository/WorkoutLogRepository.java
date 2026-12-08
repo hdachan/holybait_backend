@@ -38,6 +38,19 @@ public interface WorkoutLogRepository extends JpaRepository<WorkoutLog, Long> {
     @Query("UPDATE WorkoutLog w SET w.routineExercise = null WHERE w.routineExercise.id = :routineExerciseId")
     void detachRoutineExercise(Long routineExerciseId);
 
+    // 기간 안의 운동 로그 (오래된 순) — 운동 결과(통계·리포트) 화면용. 운동·루틴 이름까지 한 번에
+    @Query("""
+        SELECT w FROM WorkoutLog w
+        JOIN FETCH w.exercise
+        LEFT JOIN FETCH w.routineExercise re
+        LEFT JOIN FETCH re.routine
+        WHERE w.user.id = :userId
+          AND w.loggedAt >= :from
+          AND w.loggedAt < :to
+        ORDER BY w.loggedAt ASC
+        """)
+    List<WorkoutLog> findAllInRange(Long userId, LocalDateTime from, LocalDateTime to);
+
     // 유저의 전체 운동 로그 (최신순) — 전체 기록 목록용
     List<WorkoutLog> findAllByUserIdOrderByLoggedAtDesc(Long userId);
 

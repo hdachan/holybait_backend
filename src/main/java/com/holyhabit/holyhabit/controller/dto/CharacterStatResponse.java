@@ -18,7 +18,20 @@ public class CharacterStatResponse {
     private final int maxHp;
     private final double doubleAttackChance; // 더블어택 확률 (0.1 = 10%)
 
+    // 세부 스탯 화면용: 시작 능력치(캐릭터 종류별) + 레벨업 1번당 오르는 범위 + 최대 레벨
+    // 만렙 최대치 = 시작 + (maxLevel - 1) × 최대 상승 (앱에서 계산)
+    private final int baseAtk;
+    private final int baseDef;
+    private final int baseHp;
+    private final int[] growth; // {atkMin, atkMax, defMin, defMax, hpMin, hpMax}
+    private final int maxLevel;
+
     public CharacterStatResponse(CharacterStat stat) {
+        this.baseAtk = stat.getCharacter().getBaseAtk();
+        this.baseDef = stat.getCharacter().getBaseDef();
+        this.baseHp = stat.getCharacter().getBaseHp();
+        this.growth = CharacterStat.growthRange(stat.getCharacter().getImageKey());
+        this.maxLevel = CharacterStat.MAX_LEVEL;
         this.statId = stat.getId();
         this.characterId = stat.getCharacter().getId();
         this.characterName = stat.getCharacter().getName();
@@ -51,4 +64,9 @@ public class CharacterStatResponse {
     public int getHp() { return hp; }
     public int getMaxHp() { return maxHp; }
     public double getDoubleAttackChance() { return doubleAttackChance; }
+    public int getBaseAtk() { return baseAtk; }
+    public int getBaseDef() { return baseDef; }
+    public int getBaseHp() { return baseHp; }
+    public int[] getGrowth() { return growth; }
+    public int getMaxLevel() { return maxLevel; }
 }

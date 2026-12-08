@@ -56,7 +56,7 @@ public class CharacterStat {
     @Builder.Default
     private boolean isActive = false;
 
-    private static final int MAX_LEVEL = 20;
+    public static final int MAX_LEVEL = 20;
     private static final Random random = new Random();
 
     // 경험치 필요량 공식: level * level * 18

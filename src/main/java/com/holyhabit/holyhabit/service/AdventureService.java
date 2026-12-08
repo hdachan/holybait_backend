@@ -285,6 +285,11 @@ public class AdventureService {
 
         // 보상은 배틀한 캐릭터에게 (도중에 착용 캐릭터를 바꿨어도)
         CharacterStat stat = getBattleStat(userId, battle);
+        // 레벨업 팝업에서 "37 → 40 (+3)"을 보여 주려고 레벨업 전 값을 기억
+        int prevLevel = stat.getLevel();
+        int prevAtk = stat.getAtk();
+        int prevDef = stat.getDef();
+        int prevMaxHp = stat.getMaxHp();
         int expGained = 0;
         int goldGained = 0;
         int levelsGained = 0;
@@ -320,7 +325,8 @@ public class AdventureService {
 
         return new AdventureConfirmResponse(
                 battle.getResult(), expGained, goldGained,
-                levelsGained, stat, droppedCharacter);
+                levelsGained, stat, droppedCharacter,
+                prevLevel, prevAtk, prevDef, prevMaxHp);
     }
 
     // 캐릭터 드롭 처리
