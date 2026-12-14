@@ -24,7 +24,6 @@ public class RefreshToken {
     private String tokenHash; // SHA-256 해시값
 
     private String deviceInfo;
-    private String ipAddress;
 
     @Column(nullable = false)
     private LocalDateTime expiresAt;

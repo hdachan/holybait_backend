@@ -25,12 +25,11 @@ public class TokenService {
 
     // Refresh Token 저장 (SHA-256 해시)
     @Transactional
-    public void saveRefreshToken(User user, String rawToken, String deviceInfo, String ipAddress) {
+    public void saveRefreshToken(User user, String rawToken, String deviceInfo) {
         RefreshToken refreshToken = RefreshToken.builder()
                 .user(user)
                 .tokenHash(hash(rawToken))
                 .deviceInfo(deviceInfo)
-                .ipAddress(ipAddress)
                 .expiresAt(LocalDateTime.now().plusSeconds(
                         jwtProvider.getRefreshTokenExpiration() / 1000))
                 .build();
@@ -40,7 +39,7 @@ public class TokenService {
     // Access Token 재발급 + Rotation
     // 재사용 감지 시 전체 세션 폐기가 예외와 함께 롤백되지 않도록 noRollbackFor 지정
     @Transactional(noRollbackFor = TokenReuseException.class)
-    public TokenPair refresh(String rawRefreshToken, String deviceInfo, String ipAddress) {
+    public TokenPair refresh(String rawRefreshToken, String deviceInfo) {
         String tokenHash = hash(rawRefreshToken);
         RefreshToken stored = refreshTokenRepository.findByTokenHash(tokenHash)
                 .orElseThrow(() -> new RuntimeException("401_003"));
@@ -64,7 +63,7 @@ public class TokenService {
         String newAccessToken = jwtProvider.generateAccessToken(user.getId(), "USER");
         String newRefreshToken = jwtProvider.generateRefreshToken(user.getId());
 
-        saveRefreshToken(user, newRefreshToken, deviceInfo, ipAddress);
+        saveRefreshToken(user, newRefreshToken, deviceInfo);
 
         return new TokenPair(newAccessToken, newRefreshToken);
     }

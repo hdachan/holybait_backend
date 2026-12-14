@@ -59,6 +59,7 @@ public class UserDeletionService {
         run("DELETE FROM UserCurrency uc WHERE uc.user.id = :uid", userId);
         run("DELETE FROM UserQuest uq WHERE uq.user.id = :uid", userId);
         run("DELETE FROM UserItem ui WHERE ui.user.id = :uid", userId);
+        run("DELETE FROM UserSetting us WHERE us.userId = :uid", userId); // 드롭세트 숨김·무게 기준·키·몸무게
         run("DELETE FROM RefreshToken rt WHERE rt.user.id = :uid", userId);
 
         // 개인정보 지우기 (users 행은 접속 로그 보관용으로 번호만 남김)

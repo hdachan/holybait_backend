@@ -41,7 +41,7 @@ public class AuthService {
         String accessToken  = jwtProvider.generateAccessToken(user.getId(), "USER");
         String refreshToken = jwtProvider.generateRefreshToken(user.getId());
 
-        tokenService.saveRefreshToken(user, refreshToken, deviceInfo, ipAddress);
+        tokenService.saveRefreshToken(user, refreshToken, deviceInfo);
         saveLoginHistory(user, ipAddress, deviceInfo, LoginHistory.LoginStatus.SUCCESS);
 
         // consentCompleted = false면 동의 화면 표시
@@ -49,13 +49,17 @@ public class AuthService {
                 accessToken, refreshToken, !user.isConsentCompleted());
     }
 
+    // 지금 노션에 공개한 이용약관·개인정보 처리방침 버전
+    // 노션 문서를 새 버전으로 바꾸면 여기도 같이 바꾸고 서버 배포
+    static final String TERMS_VERSION = "v1.1";
+
     // 동의 완료 처리
     @Transactional
     public void completeConsent(Long userId, boolean marketingAgreed) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new RuntimeException("유저 없음"));
-        user.completeConsent(marketingAgreed);
-        log.info("userId={} 동의 완료 marketing={}", userId, marketingAgreed);
+        user.completeConsent(marketingAgreed, TERMS_VERSION);
+        log.info("userId={} 동의 완료 version={} marketing={}", userId, TERMS_VERSION, marketingAgreed);
     }
 
     // 마케팅 동의 업데이트

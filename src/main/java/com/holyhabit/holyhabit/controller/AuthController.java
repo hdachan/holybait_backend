@@ -36,13 +36,11 @@ public class AuthController {
 
     @PostMapping("/refresh")
     public ResponseEntity<LoginResponse> refresh(
-            @RequestBody TokenRefreshRequest request,
-            HttpServletRequest httpRequest
+            @RequestBody TokenRefreshRequest request
     ) {
         TokenService.TokenPair tokens = tokenService.refresh(
                 request.getRefreshToken(),
-                request.getDeviceInfo(),
-                httpRequest.getRemoteAddr()
+                request.getDeviceInfo()
         );
         return ResponseEntity.ok(
                 new LoginResponse(tokens.accessToken(), tokens.refreshToken(), false));

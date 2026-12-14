@@ -51,6 +51,17 @@ public class User {
     @Builder.Default
     private boolean marketingAgreed = false;
 
+    // 필수 동의(만 14세, 이용약관, 처리방침)를 한 때와 그때의 약관 버전 (NULL = 2026-12-14 전에 동의한 계정)
+    @Column(name = "consent_at")
+    private LocalDateTime consentAt;
+
+    @Column(name = "consent_version", length = 20)
+    private String consentVersion;
+
+    // 키·몸무게 수집(선택)에 동의한 때. 값은 user_settings (NULL = 동의 안 함, 둘 다 지우면 동의도 취소)
+    @Column(name = "body_consent_at")
+    private LocalDateTime bodyConsentAt;
+
     // 누적 걸음수 (구역 입장 조건 등에 사용)
     @Column(name = "total_steps", nullable = false)
     @Builder.Default
@@ -93,6 +104,7 @@ public class User {
         this.providerId = "deleted-" + this.id;
         this.totalSteps = 0L;
         this.marketingAgreed = false;
+        this.bodyConsentAt = null;
     }
 
     public void updateNickname(String nickname) { this.nickname = nickname; }
@@ -107,10 +119,16 @@ public class User {
     }
 
     // 동의 완료 처리
-    public void completeConsent(boolean marketingAgreed) {
+    public void completeConsent(boolean marketingAgreed, String version) {
         this.consentCompleted = true;
+        this.consentAt = LocalDateTime.now();
+        this.consentVersion = version;
         this.marketingAgreed = marketingAgreed;
     }
+
+    // 키·몸무게 수집 동의 / 취소
+    public void agreeBody() { if (bodyConsentAt == null) bodyConsentAt = LocalDateTime.now(); }
+    public void withdrawBodyConsent() { this.bodyConsentAt = null; }
 
     // 마케팅 동의 업데이트
     public void updateMarketingAgreed(boolean marketingAgreed) {
