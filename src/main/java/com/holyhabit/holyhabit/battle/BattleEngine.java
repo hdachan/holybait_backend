@@ -21,7 +21,7 @@ public class BattleEngine {
 
     public static final int MAX_TURNS = 50;      // 넘기면 패배
     public static final int HEAL = 30;
-    public static final int PLAYER_SKILL_DAMAGE = 45;
+    public static final int PLAYER_SKILL_DAMAGE = 45; // 기본 캐릭터 (전직 캐릭터는 characters.skill_damage)
     private static final int MAX_CALM = 4;       // 스킬 없이 4턴이 지나면 다음 턴은 꼭 스킬
 
     // 카드 비율 (회복은 다쳤을 때만)
@@ -120,8 +120,8 @@ public class BattleEngine {
                 s.setStatus(Status.PICK);
                 return;
             }
-            damageMonster(s, PLAYER_SKILL_DAMAGE);
-            events.add(event(s, EventType.HOLY_SKILL, PLAYER_SKILL_DAMAGE));
+            damageMonster(s, s.getPlayerSkillDamage());
+            events.add(event(s, EventType.HOLY_SKILL, s.getPlayerSkillDamage()));
             if (finished(s)) return;
             monsterSkill(s, events);
             if (finished(s)) return;

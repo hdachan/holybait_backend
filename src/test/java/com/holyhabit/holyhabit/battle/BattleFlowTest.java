@@ -32,7 +32,8 @@ class BattleFlowTest {
     private final AdventureService service = new AdventureService(stages, monsters,
             mock(CharacterRepository.class), stats, battles, users,
             mock(UserCurrencyRepository.class), mock(CurrencyLogRepository.class),
-            currency, mock(QuestService.class), mock(ItemService.class), progress, json);
+            currency, mock(QuestService.class), mock(ItemService.class), progress,
+            mock(EvolutionService.class), json);
 
     private Battle saved;
 

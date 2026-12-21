@@ -64,15 +64,25 @@ public class CharacterStat {
     @Column(name = "growth_log", columnDefinition = "TEXT")
     private String growthLog;
 
-    public static final int MAX_LEVEL = 20;
+    public static final int MAX_LEVEL = 20; // 기본 캐릭터 (전직 캐릭터는 characters.max_level)
     private static final Random random = new Random();
 
-    // 레벨마다 필요한 경험치 (1→2, 2→3, …, 19→20). 계산기로 맞춘 값 — 경험치 = 이긴 판의 입장 코인
+    // 레벨마다 필요한 경험치 (1→2, 2→3, …, 24→25). 계산기로 맞춘 값 — 경험치 = 이긴 판의 입장 코인
     private static final int[] REQUIRED_EXP = {
-            22, 22, 22, 22, 36, 36, 36, 56, 55, 56, 55, 92, 92, 92, 92, 92, 92, 92, 92};
+            22, 22, 22, 22, 36, 36, 36, 56, 55, 56, 55, 92, 92, 92, 92, 92, 92, 92, 92,
+            92, 92, 92, 92, 92};
 
     public int getRequiredExp() {
         return REQUIRED_EXP[Math.min(level, REQUIRED_EXP.length) - 1];
+    }
+
+    public int maxLevel() {
+        return character == null || character.getMaxLevel() == null ? MAX_LEVEL : character.getMaxLevel();
+    }
+
+    // 전직: 레벨·스탯·레벨업 기록은 그대로, 캐릭터만 바뀜 (스킬·최고 레벨은 새 캐릭터 것)
+    public void evolveTo(GameCharacter next) {
+        this.character = next;
     }
 
     // 경험치 비율 (0.0 ~ 1.0) — Flutter 레벨 바 표시용
@@ -85,7 +95,7 @@ public class CharacterStat {
         this.exp += gainExp;
         int levelsGained = 0;
 
-        while (this.exp >= getRequiredExp() && this.level < MAX_LEVEL) {
+        while (this.exp >= getRequiredExp() && this.level < maxLevel()) {
             this.exp -= getRequiredExp();
             this.level++;
             applyLevelUpGrowth();
@@ -93,7 +103,7 @@ public class CharacterStat {
         }
 
         // 최대 레벨 도달 시 exp 초과분 버림
-        if (this.level >= MAX_LEVEL) {
+        if (this.level >= maxLevel()) {
             this.exp = 0;
         }
 

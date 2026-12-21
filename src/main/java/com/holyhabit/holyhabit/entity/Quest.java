@@ -40,6 +40,21 @@ public class Quest {
     @Builder.Default
     private Integer rewardExp = 0;
 
+    // 신발코인 보상 (하루 20개 한도와 상관없이 줌). null = 없음
+    @Column(name = "reward_shoe_coin")
+    private Integer rewardShoeCoin;
+
+    // 아이템 보상 (items.item_key, 개수). null = 없음
+    @Column(name = "reward_item_key", length = 50)
+    private String rewardItemKey;
+
+    @Column(name = "reward_item_count")
+    private Integer rewardItemCount;
+
+    // action_type 이 stage_clear 일 때: 이겨야 하는 스테이지 번호 (예: 1-1)
+    @Column(name = "target_code", length = 10)
+    private String targetCode;
+
     @Column(name = "sort_order", nullable = false)
     @Builder.Default
     private Integer sortOrder = 0;

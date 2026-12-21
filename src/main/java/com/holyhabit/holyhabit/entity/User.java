@@ -36,7 +36,7 @@ public class User {
     @Enumerated(EnumType.STRING)
     private UserStatus status;
 
-    // 캐릭터 슬롯 수 (기본 4, 최대 10)
+    // 캐릭터 슬롯 수 (기본 4)
     @Column(nullable = false)
     @Builder.Default
     private int slotCount = 4;
@@ -61,6 +61,10 @@ public class User {
     // 키·몸무게 수집(선택)에 동의한 때. 값은 user_settings (NULL = 동의 안 함, 둘 다 지우면 동의도 취소)
     @Column(name = "body_consent_at")
     private LocalDateTime bodyConsentAt;
+
+    // 첫 전직을 한 때 (null = 아직). 이 뒤부터 배틀에서 조각이 나오고 흔한 재료를 조각으로 바꿀 수 있음
+    @Column(name = "first_evolved_at")
+    private LocalDateTime firstEvolvedAt;
 
     // 누적 걸음수 (구역 입장 조건 등에 사용)
     @Column(name = "total_steps", nullable = false)
@@ -111,6 +115,10 @@ public class User {
 
     // 관리자 사이트: 정지(BANNED) / 해제(ACTIVE). 탈퇴(DELETED)는 여기서 바꾸지 않음 (AdminUserService)
     public void changeStatusByAdmin(UserStatus status) { this.status = status; }
+
+    public void markEvolved() {
+        if (this.firstEvolvedAt == null) this.firstEvolvedAt = LocalDateTime.now();
+    }
 
     public void expandSlot() {
         this.slotCount++;

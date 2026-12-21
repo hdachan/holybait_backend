@@ -75,7 +75,7 @@ public class ItemService {
 
     // 재료 주기. 실제로 준 개수 (아이템이 DB에 없으면 0)
     @Transactional
-    public int addMaterial(Long userId, String itemKey, int amount) {
+    public int addMaterial(Long userId, String itemKey, int amount, String source) {
         if (amount <= 0) return 0;
         Item item = itemRepository.findByItemKey(itemKey).orElse(null);
         if (item == null) return 0;
@@ -85,9 +85,23 @@ public class ItemService {
                         .user(userRepository.getReferenceById(userId))
                         .item(item)
                         .quantity(amount)
-                        .source("BATTLE")
+                        .source(source)
                         .build()));
         return amount;
+    }
+
+    // 재료 쓰기 (모자라면 아무것도 안 바뀜)
+    @Transactional
+    public void spendMaterial(Long userId, Item item, int amount) {
+        UserItem mine = userItemRepository.findForUpdate(userId, item.getId())
+                .filter(ui -> ui.getQuantity() >= amount)
+                .orElseThrow(() -> new RuntimeException(item.getName() + "이(가) 부족해요."));
+        mine.addQuantity(-amount);
+    }
+
+    @Transactional(readOnly = true)
+    public int quantityOf(Long userId, Item item) {
+        return userItemRepository.findByUserIdAndItemId(userId, item.getId()).map(UserItem::getQuantity).orElse(0);
     }
 
     // 배틀에서 쓸 내 공격 이펙트 키 (없으면 null → 앱 기본값)

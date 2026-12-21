@@ -10,12 +10,13 @@ import java.time.LocalDateTime;
 
 public interface CurrencyLogRepository extends JpaRepository<CurrencyLog, Long> {
 
-    // 기간 내 특정 재화 획득 합산 (하루 캡 계산용 — 운동 + 걸음 합산)
+    // 기간 내 특정 재화 획득 합산 (하루 캡 계산용 — 운동 + 걸음 합산. 퀘스트 보상은 하루 한도에 안 셈)
     @Query("""
         SELECT COALESCE(SUM(cl.amount), 0)
         FROM CurrencyLog cl
         WHERE cl.user.id = :userId
           AND cl.currencyType = :currencyType
+          AND cl.source <> com.holyhabit.holyhabit.entity.CurrencySource.QUEST
           AND cl.amount > 0
           AND cl.createdAt >= :from
           AND cl.createdAt < :to

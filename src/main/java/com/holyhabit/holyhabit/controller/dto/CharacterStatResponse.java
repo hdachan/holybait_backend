@@ -25,6 +25,7 @@ public class CharacterStatResponse {
     private final int baseHp;
     private final int[] growth; // {atkMin, atkMax, defMin, defMax, hpMin, hpMax}
     private final int maxLevel;
+    private final Long baseCharacterId; // 전직한 캐릭터면 전직 전 캐릭터 번호, 아니면 null
     private final java.util.List<int[]> gains; // 레벨업마다 오른 양 {레벨, 공격, 방어, 체력} (다시 돌리기)
 
     public CharacterStatResponse(CharacterStat stat) {
@@ -32,7 +33,8 @@ public class CharacterStatResponse {
         this.baseDef = stat.getCharacter().getBaseDef();
         this.baseHp = stat.getCharacter().getBaseHp();
         this.growth = CharacterStat.growthRange();
-        this.maxLevel = CharacterStat.MAX_LEVEL;
+        this.maxLevel = stat.maxLevel();
+        this.baseCharacterId = stat.getCharacter().getBaseCharacterId();
         this.gains = stat.getGains();
         this.statId = stat.getId();
         this.characterId = stat.getCharacter().getId();
@@ -71,5 +73,6 @@ public class CharacterStatResponse {
     public int getBaseHp() { return baseHp; }
     public int[] getGrowth() { return growth; }
     public int getMaxLevel() { return maxLevel; }
+    public Long getBaseCharacterId() { return baseCharacterId; }
     public java.util.List<int[]> getGains() { return gains; }
 }

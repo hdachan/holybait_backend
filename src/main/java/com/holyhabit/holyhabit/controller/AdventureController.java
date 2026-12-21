@@ -5,6 +5,7 @@ import com.holyhabit.holyhabit.controller.dto.*;
 import com.holyhabit.holyhabit.entity.Stage;
 import com.holyhabit.holyhabit.security.CustomUserDetails;
 import com.holyhabit.holyhabit.service.AdventureService;
+import com.holyhabit.holyhabit.service.EvolutionService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -19,6 +20,7 @@ import java.util.Optional;
 public class AdventureController {
 
     private final AdventureService adventureService;
+    private final EvolutionService evolutionService;
 
     // 캐릭터 슬롯 수 조회
     @GetMapping("/slots")
@@ -88,6 +90,23 @@ public class AdventureController {
             @RequestParam CharacterStat.Growth stat,
             @AuthenticationPrincipal CustomUserDetails u) {
         return ResponseEntity.ok(adventureService.reroll(u.getUserId(), statId, materialId, stat));
+    }
+
+    // 전직 창 (할 수 있는 전직, 필요한 조각, 가진 조각)
+    @GetMapping("/character/{statId}/evolutions")
+    public ResponseEntity<EvolutionResponse> getEvolutions(
+            @PathVariable Long statId,
+            @AuthenticationPrincipal CustomUserDetails u) {
+        return ResponseEntity.ok(evolutionService.getEvolutions(u.getUserId(), statId));
+    }
+
+    // 전직하기 (characterId = 전직할 캐릭터 번호)
+    @PostMapping("/character/{statId}/evolve")
+    public ResponseEntity<CharacterStatResponse> evolve(
+            @PathVariable Long statId,
+            @RequestParam Long characterId,
+            @AuthenticationPrincipal CustomUserDetails u) {
+        return ResponseEntity.ok(evolutionService.evolve(u.getUserId(), statId, characterId));
     }
 
     // 끝내지 않은 배틀 (없으면 204)

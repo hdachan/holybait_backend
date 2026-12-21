@@ -55,8 +55,8 @@ public class ShopService {
                 .source(CurrencySource.SPEND)
                 .build());
 
-        // 전체 캐릭터 중 랜덤 1개 (중복 가능)
-        List<GameCharacter> allCharacters = characterRepository.findAllByOrderByIdAsc();
+        // 기본 캐릭터 중 랜덤 1개 (중복 가능, 전직 캐릭터는 안 나옴)
+        List<GameCharacter> allCharacters = characterRepository.findAllByBaseCharacterIdIsNullOrderByIdAsc();
         if (allCharacters.isEmpty()) {
             throw new RuntimeException("캐릭터 데이터가 없습니다.");
         }

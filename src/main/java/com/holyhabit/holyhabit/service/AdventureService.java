@@ -40,6 +40,7 @@ public class AdventureService {
     private final QuestService questService;
     private final ItemService itemService;
     private final StageProgressService stageProgressService;
+    private final EvolutionService evolutionService;
     private final ObjectMapper objectMapper;
 
     // 배틀 규칙 계산. SecureRandom = 다음에 나올 카드를 짐작할 수 없음
@@ -84,8 +85,11 @@ public class AdventureService {
         if (statId.equals(materialId)) {
             throw new RuntimeException("자기 자신은 넣을 수 없어요.");
         }
-        if (!target.getCharacter().getId().equals(material.getCharacter().getId())) {
-            throw new RuntimeException("같은 캐릭터만 넣을 수 있어요.");
+        // 전직한 캐릭터에는 전직 전 캐릭터를 넣음 (예: 전직 홀리 ← 홀리). 전직한 캐릭터는 재료로 못 씀
+        Long base = target.getCharacter().getBaseCharacterId();
+        if (base == null) base = target.getCharacter().getId();
+        if (!base.equals(material.getCharacter().getId())) {
+            throw new RuntimeException("같은 기본 캐릭터만 넣을 수 있어요.");
         }
         if (material.isActive()) {
             throw new RuntimeException("착용 중인 캐릭터는 넣을 수 없어요.");
@@ -283,6 +287,9 @@ public class AdventureService {
         state.setPlayerAtk(stat.getAtk());
         state.setPlayerDef(stat.getDef());
         state.setDoubleChance(stat.getDoubleAttackChance());
+        if (stat.getCharacter() != null && stat.getCharacter().getSkillDamage() != null) {
+            state.setPlayerSkillDamage(stat.getCharacter().getSkillDamage()); // 전직 캐릭터의 스킬
+        }
         state.setMonsterHp(monster.getHp());
         state.setMonsterMaxHp(monster.getHp());
         state.setMonsterAtk(monster.getAtk());
@@ -380,10 +387,15 @@ public class AdventureService {
         Stage stage = battle.getMonster().getStage();
         boolean win = battle.getResult() == BattleResult.WIN;
         Integer material = win ? stage.getMaterialWin() : stage.getMaterialLose();
-        int materialGained = itemService.addMaterial(userId, Item.KEY_COMMON_MATERIAL, material == null ? 0 : material);
+        int materialGained = itemService.addMaterial(userId, Item.KEY_COMMON_MATERIAL, material == null ? 0 : material, "BATTLE");
+        String pieceGained = null; // 조각 이름 (안 나왔으면 null)
 
         if (win) {
             openedStage = stageProgressService.recordWin(userId, stage.getId());
+            // 조각은 첫 전직을 한 뒤부터 나옴
+            if (battle.getUser().getFirstEvolvedAt() != null) {
+                pieceGained = evolutionService.tryDropPiece(userId, stage);
+            }
             Monster monster = battle.getMonster();
             expGained = monster.getExpReward();
             goldGained = monster.getGoldReward();
@@ -413,7 +425,7 @@ public class AdventureService {
                 battle.getResult(), expGained, goldGained,
                 levelsGained, stat, droppedCharacter,
                 prevLevel, prevAtk, prevDef, prevMaxHp,
-                materialGained, openedStage);
+                materialGained, openedStage, pieceGained);
     }
 
     // 캐릭터 드롭 처리
@@ -434,7 +446,7 @@ public class AdventureService {
 
         GameCharacter dropped = monster.getDropCharacter();
         if (dropped == null) {
-            List<GameCharacter> all = characterRepository.findAllByOrderByIdAsc();
+            List<GameCharacter> all = characterRepository.findAllByBaseCharacterIdIsNullOrderByIdAsc();
             if (all.isEmpty()) return null;
             dropped = all.get(random.nextInt(all.size()));
         }
@@ -465,7 +477,7 @@ public class AdventureService {
         GameCharacter gc = characterRepository.findById(starterCharacterId)
                 .orElseGet(() -> {
                     log.warn("시작 캐릭터 id={} 없음 → 번호가 가장 작은 캐릭터로 지급", starterCharacterId);
-                    return characterRepository.findAllByOrderByIdAsc().stream().findFirst()
+                    return characterRepository.findAllByBaseCharacterIdIsNullOrderByIdAsc().stream().findFirst()
                             .orElseThrow(() -> new RuntimeException("기본 캐릭터가 없습니다."));
                 });
 

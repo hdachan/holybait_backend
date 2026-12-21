@@ -164,6 +164,22 @@ public class CurrencyService {
         grantGold(userId, amount, CurrencySource.QUEST, referenceId);
     }
 
+    // 퀘스트 신발코인 보상 — 하루 20개 한도와 상관없음
+    @Transactional
+    public void addQuestShoeCoin(Long userId, int amount, Long questId) {
+        UserCurrency currency = userCurrencyRepository
+                .findByUserIdWithLock(userId)
+                .orElseGet(() -> createCurrency(userId));
+        currency.addShoeCoin(amount);
+        currencyLogRepository.save(CurrencyLog.builder()
+                .user(currency.getUser())
+                .currencyType(CurrencyType.SHOE_COIN)
+                .amount(amount)
+                .source(CurrencySource.QUEST)
+                .referenceId(questId)
+                .build());
+    }
+
     @Transactional(readOnly = true)
     public int getGold(Long userId) {
         UserCurrency currency = getOrCreate(userId);

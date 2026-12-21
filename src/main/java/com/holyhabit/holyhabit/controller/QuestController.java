@@ -39,8 +39,9 @@ public class QuestController {
             @PathVariable Long questId,
             @AuthenticationPrincipal CustomUserDetails userDetails
     ) {
-        int rewardGold = questService.claimReward(userDetails.getUserId(), questId);
+        QuestService.Claimed c = questService.claimReward(userDetails.getUserId(), questId);
         int remainingGold = currencyService.getGold(userDetails.getUserId());
-        return ResponseEntity.ok(new QuestClaimResponse(rewardGold, remainingGold));
+        return ResponseEntity.ok(new QuestClaimResponse(c.gold(), remainingGold,
+                c.shoeCoin(), c.itemName(), c.itemCount()));
     }
 }

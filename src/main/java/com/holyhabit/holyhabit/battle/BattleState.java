@@ -38,6 +38,7 @@ public class BattleState {
     private int playerAtk;
     private int playerDef;
     private double doubleChance;
+    private int playerSkillDamage = BattleEngine.PLAYER_SKILL_DAMAGE; // 공격 카드 3장 스킬
     private boolean guard;                            // 방패 드는 중 (다음에 맞는 공격 한 번)
 
     // 몬스터

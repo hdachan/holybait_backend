@@ -33,6 +33,8 @@ public class AdventureConfirmResponse {
     private final int materialGained;
     // 이번에 새로 열린 스테이지 (예: "1-2"). 없으면 null
     private final String openedStage;
+    // 이번에 나온 조각 이름 (1개). 안 나왔으면 null
+    private final String pieceGained;
 
     public AdventureConfirmResponse(BattleResult result, int expGained,
                                     int goldGained, int levelsGained,
@@ -40,7 +42,8 @@ public class AdventureConfirmResponse {
                                     GameCharacter droppedCharacter,
                                     int prevLevel, int prevAtk,
                                     int prevDef, int prevMaxHp,
-                                    int materialGained, Stage openedStage) {
+                                    int materialGained, Stage openedStage, String pieceGained) {
+        this.pieceGained = pieceGained;
         this.materialGained = materialGained;
         this.openedStage = openedStage == null ? null
                 : openedStage.getCode() != null ? openedStage.getCode() : openedStage.getName();

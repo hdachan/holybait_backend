@@ -47,6 +47,13 @@ public class Stage {
     @Column(name = "material_lose")
     private Integer materialLose;
 
+    // 조각: 이겼을 때 나올 확률(0.05 = 5%)과 종류(items.item_key, 쉼표로 여러 개면 그중 랜덤 1개). null = 안 나옴
+    @Column(name = "piece_chance")
+    private Double pieceChance;
+
+    @Column(name = "piece_keys", length = 255)
+    private String pieceKeys;
+
     // 관리자 사이트에서 수정
     public void adminUpdate(String name, String description, int minLevel, int maxLevel,
                             int shoeCoinCost, long requiredSteps, String imageKey) {

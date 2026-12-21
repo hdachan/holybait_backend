@@ -1,10 +1,13 @@
 package com.holyhabit.holyhabit.service;
 
 import com.holyhabit.holyhabit.controller.dto.QuestResponse;
+import com.holyhabit.holyhabit.entity.Item;
 import com.holyhabit.holyhabit.entity.Quest;
 import com.holyhabit.holyhabit.entity.User;
 import com.holyhabit.holyhabit.entity.UserQuest;
+import com.holyhabit.holyhabit.repository.ItemRepository;
 import com.holyhabit.holyhabit.repository.QuestRepository;
+import com.holyhabit.holyhabit.repository.StageClearRepository;
 import com.holyhabit.holyhabit.repository.UserQuestRepository;
 import com.holyhabit.holyhabit.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
@@ -18,12 +21,14 @@ import java.time.ZoneId;
 import java.time.temporal.IsoFields;
 import java.time.temporal.TemporalAdjusters;
 import java.util.List;
+import java.util.Set;
 
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class QuestService {
 
+    public static final String ACTION_STAGE_CLEAR = "stage_clear";
     private static final ZoneId KST = ZoneId.of("Asia/Seoul");
 
     private final QuestRepository questRepository;
@@ -31,6 +36,9 @@ public class QuestService {
     private final UserRepository userRepository;
     private final CurrencyService currencyService;
     private final PeriodQuestService periodQuestService;
+    private final StageClearRepository stageClearRepository;
+    private final ItemRepository itemRepository;
+    private final ItemService itemService;
 
     // ── 오늘 날짜 기준 periodKey (daily) ──
     // 예: "2026-09-19"
@@ -72,6 +80,8 @@ public class QuestService {
                     .findAllByUserIdAndTypeAndPeriodKey(userId, type, periodKey);
         }
 
+        syncStageClears(userId, userQuests);
+
         return userQuests.stream().map(uq -> new QuestResponse(
                 uq.getQuest().getId(),
                 uq.getQuest().getTitle(),
@@ -81,8 +91,38 @@ public class QuestService {
                 uq.getQuest().getTargetCount(),
                 uq.getStatus(),
                 uq.getQuest().getRewardGold(),
-                uq.getQuest().getRewardExp()
+                uq.getQuest().getRewardExp(),
+                orZero(uq.getQuest().getRewardShoeCoin()),
+                rewardItem(uq.getQuest()) == null ? null : rewardItem(uq.getQuest()).getName(),
+                orZero(uq.getQuest().getRewardItemCount())
         )).toList();
+    }
+
+    // "1-1 깨기" 퀘스트: 이긴 기록(stage_clears)을 보고 완료로 바꿈 → 퀘스트가 생기기 전에 깬 스테이지도 인정
+    static void applyStageClears(List<UserQuest> userQuests, Set<String> clearedCodes) {
+        for (UserQuest uq : userQuests) {
+            if (ACTION_STAGE_CLEAR.equals(uq.getQuest().getActionType())
+                    && "in_progress".equals(uq.getStatus())
+                    && clearedCodes.contains(uq.getQuest().getTargetCode())) {
+                uq.setProgressValue(uq.getQuest().getTargetCount());
+            }
+        }
+    }
+
+    private void syncStageClears(Long userId, List<UserQuest> userQuests) {
+        if (userQuests.stream().anyMatch(uq -> ACTION_STAGE_CLEAR.equals(uq.getQuest().getActionType())
+                && "in_progress".equals(uq.getStatus()))) {
+            applyStageClears(userQuests, stageClearRepository.findStageCodesByUserId(userId));
+        }
+    }
+
+    private Item rewardItem(Quest quest) {
+        return quest.getRewardItemKey() == null || orZero(quest.getRewardItemCount()) <= 0 ? null
+                : itemRepository.findByItemKey(quest.getRewardItemKey()).orElse(null);
+    }
+
+    private static int orZero(Integer v) {
+        return v == null ? 0 : v;
     }
 
     // 유저가 처음 조회할 때 (또는 새 주기 시작 시) UserQuest 자동 생성
@@ -197,9 +237,14 @@ public class QuestService {
         }
     }
 
+    public record Claimed(int gold, int shoeCoin, String itemName, int itemCount) {}
+
     // ── 보상 수령 ──
     @Transactional
-    public int claimReward(Long userId, Long questId) {
+    public Claimed claimReward(Long userId, Long questId) {
+        // 연달아 눌러도 한 번만 받게 유저 단위로 한 줄로 처리
+        userRepository.findByIdForUpdate(userId)
+                .orElseThrow(() -> new RuntimeException("유저를 찾을 수 없습니다."));
         UserQuest uq = userQuestRepository
                 .findFirstByUserIdAndQuestIdOrderByIdDesc(userId, questId)
                 .orElseThrow(() -> new RuntimeException("퀘스트를 찾을 수 없습니다."));
@@ -216,7 +261,14 @@ public class QuestService {
             currencyService.addGold(userId, gold, "QUEST", uq.getQuest().getId());
         }
 
+        int shoeCoin = orZero(uq.getQuest().getRewardShoeCoin());
+        if (shoeCoin > 0) currencyService.addQuestShoeCoin(userId, shoeCoin, questId);
+
+        Item item = rewardItem(uq.getQuest());
+        int itemCount = item == null ? 0
+                : itemService.addMaterial(userId, item.getItemKey(), uq.getQuest().getRewardItemCount(), "QUEST");
+
         uq.claim();
-        return gold;
+        return new Claimed(gold, shoeCoin, item == null ? null : item.getName(), itemCount);
     }
 }
