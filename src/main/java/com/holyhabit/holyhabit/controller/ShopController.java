@@ -21,7 +21,8 @@ public class ShopController {
     @GetMapping("/prices")
     public ResponseEntity<ShopPricesResponse> prices() {
         return ResponseEntity.ok(new ShopPricesResponse(
-                ShopService.GACHA_COST, AdventureService.getSlotCosts()));
+                ShopService.GACHA_COST, AdventureService.getSlotCosts(),
+                AdventureService.EXTRA_SLOT_COST));
     }
 
     // 캐릭터 뽑기 — POST /shop/gacha

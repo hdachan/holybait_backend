@@ -11,4 +11,5 @@ import java.util.List;
 public class ShopPricesResponse {
     private final int gachaCost;           // 뽑기 1회 비용
     private final List<Integer> slotCosts; // 슬롯 확장 가격표 (인덱스 = 현재 슬롯 수)
+    private final int extraSlotCost;       // 가격표를 넘은 칸(11칸부터)의 가격
 }

@@ -112,10 +112,8 @@ public class User {
     // 관리자 사이트: 정지(BANNED) / 해제(ACTIVE). 탈퇴(DELETED)는 여기서 바꾸지 않음 (AdminUserService)
     public void changeStatusByAdmin(UserStatus status) { this.status = status; }
 
-    public boolean expandSlot() {
-        if (this.slotCount >= 10) return false;
+    public void expandSlot() {
         this.slotCount++;
-        return true;
     }
 
     // 동의 완료 처리

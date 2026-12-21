@@ -1,5 +1,9 @@
 package com.holyhabit.holyhabit.entity;
 
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.stream.Collectors;
 import jakarta.persistence.*;
 import lombok.*;
 
@@ -115,6 +119,47 @@ public class CharacterStat {
 
         // 레벨업 시 HP 전체 회복
         this.hp = this.maxHp;
+    }
+
+    public enum Growth { ATK, DEF, HP }
+
+    public record Reroll(int level, int before, int after) {}
+
+    // 레벨업마다 오른 양 {레벨, 공격, 방어, 체력}. 기록이 없는 레벨은 빠져 있음
+    public List<int[]> getGains() {
+        List<int[]> list = new ArrayList<>();
+        if (growthLog == null || growthLog.isBlank()) return list;
+        for (String one : growthLog.split(",")) {
+            String[] p = one.split("[:/]");
+            list.add(new int[]{Integer.parseInt(p[0]), Integer.parseInt(p[1]),
+                    Integer.parseInt(p[2]), Integer.parseInt(p[3])});
+        }
+        return list;
+    }
+
+    // 다시 돌리기: 고른 능력치가 제일 낮게 오른 레벨업 한 번을 다시 뽑음 (지금보다 높은 숫자만 나옴)
+    public Reroll reroll(Growth kind) {
+        List<int[]> gains = getGains();
+        if (gains.isEmpty()) {
+            throw new RuntimeException("다시 돌릴 레벨업 기록이 없어요. 다음 레벨업부터 기록돼요.");
+        }
+        int i = kind.ordinal() + 1;
+        int unit = kind == Growth.HP ? 5 : 1; // 체력은 5씩
+        int[] low = gains.stream().min(Comparator.comparingInt(g -> g[i])).get();
+        int before = low[i] / unit;
+        if (before >= 5) throw new RuntimeException("이미 모두 최고로 올랐어요!");
+
+        int after = before + 1 + random.nextInt(5 - before);
+        low[i] = after * unit;
+        int diff = (after - before) * unit;
+        switch (kind) {
+            case ATK -> this.atk += diff;
+            case DEF -> this.def += diff;
+            case HP -> { this.maxHp += diff; this.hp = this.maxHp; }
+        }
+        this.growthLog = gains.stream().map(g -> g[0] + ":" + g[1] + "/" + g[2] + "/" + g[3])
+                .collect(Collectors.joining(","));
+        return new Reroll(low[0], before * unit, after * unit);
     }
 
     public void activate()   { this.isActive = true; }

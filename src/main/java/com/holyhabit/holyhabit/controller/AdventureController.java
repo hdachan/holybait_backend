@@ -1,5 +1,6 @@
 package com.holyhabit.holyhabit.controller;
 
+import com.holyhabit.holyhabit.entity.CharacterStat;
 import com.holyhabit.holyhabit.controller.dto.*;
 import com.holyhabit.holyhabit.entity.Stage;
 import com.holyhabit.holyhabit.security.CustomUserDetails;
@@ -78,6 +79,17 @@ public class AdventureController {
         adventureService.deleteCharacter(u.getUserId(), statId);
         return ResponseEntity.ok().build();
     }
+
+    // 다시 돌리기 (materialId = 넣는 같은 캐릭터, 사라짐 / stat = ATK·DEF·HP)
+    @PostMapping("/character/{statId}/reroll")
+    public ResponseEntity<RerollResponse> reroll(
+            @PathVariable Long statId,
+            @RequestParam Long materialId,
+            @RequestParam CharacterStat.Growth stat,
+            @AuthenticationPrincipal CustomUserDetails u) {
+        return ResponseEntity.ok(adventureService.reroll(u.getUserId(), statId, materialId, stat));
+    }
+
     // 끝내지 않은 배틀 (없으면 204)
     @GetMapping("/pending")
     public ResponseEntity<BattleResponse> getPendingBattle(

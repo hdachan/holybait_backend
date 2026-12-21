@@ -7,6 +7,8 @@ import com.holyhabit.holyhabit.battle.BattleState;
 import com.holyhabit.holyhabit.battle.MonsterSkill;
 import com.holyhabit.holyhabit.controller.dto.AdventureConfirmResponse;
 import com.holyhabit.holyhabit.controller.dto.BattleResponse;
+import com.holyhabit.holyhabit.controller.dto.CharacterStatResponse;
+import com.holyhabit.holyhabit.controller.dto.RerollResponse;
 import com.holyhabit.holyhabit.controller.dto.SlotExpandResponse;
 import com.holyhabit.holyhabit.entity.*;
 import com.holyhabit.holyhabit.repository.*;
@@ -70,6 +72,38 @@ public class AdventureService {
         log.info("userId={} statId={} 캐릭터 삭제", userId, statId);
     }
 
+    // 다시 돌리기: 같은 캐릭터 1마리를 넣고(사라짐) 고른 능력치의 제일 낮은 레벨업을 다시 뽑음
+    @Transactional
+    public RerollResponse reroll(Long userId, Long statId, Long materialId, CharacterStat.Growth kind) {
+        // 같은 재료를 두 번 쓰지 못하게 유저 단위로 한 줄로 처리
+        userRepository.findByIdForUpdate(userId)
+                .orElseThrow(() -> new RuntimeException("유저를 찾을 수 없습니다."));
+        CharacterStat target = myCharacter(userId, statId);
+        CharacterStat material = myCharacter(userId, materialId);
+
+        if (statId.equals(materialId)) {
+            throw new RuntimeException("자기 자신은 넣을 수 없어요.");
+        }
+        if (!target.getCharacter().getId().equals(material.getCharacter().getId())) {
+            throw new RuntimeException("같은 캐릭터만 넣을 수 있어요.");
+        }
+        if (material.isActive()) {
+            throw new RuntimeException("착용 중인 캐릭터는 넣을 수 없어요.");
+        }
+
+        CharacterStat.Reroll r = target.reroll(kind); // 돌릴 게 없으면 여기서 멈춤 (재료는 그대로)
+        characterStatRepository.delete(material);
+        log.info("userId={} 다시 돌리기 statId={} {} Lv{} {}→{} (재료 statId={} Lv{})",
+                userId, statId, kind, r.level(), r.before(), r.after(), materialId, material.getLevel());
+        return new RerollResponse(r.level(), r.before(), r.after(), new CharacterStatResponse(target));
+    }
+
+    private CharacterStat myCharacter(Long userId, Long statId) {
+        return characterStatRepository.findById(statId)
+                .filter(s -> s.getUser().getId().equals(userId))
+                .orElseThrow(() -> new RuntimeException("캐릭터를 찾을 수 없습니다."));
+    }
+
     @Transactional(readOnly = true)
     public int getSlotCount(Long userId) {
         User user = userRepository.findById(userId)
@@ -96,22 +130,21 @@ public class AdventureService {
         return java.util.Arrays.stream(SLOT_COSTS).boxed().toList();
     }
 
+    // 11칸부터는 한 칸에 5,000골드로 계속 열 수 있음
+    public static final int EXTRA_SLOT_COST = 5000;
+
     public static int getSlotCost(int currentSlotCount) {
-        if (currentSlotCount >= 10) return -1;
-        return SLOT_COSTS[currentSlotCount];
+        return currentSlotCount < SLOT_COSTS.length ? SLOT_COSTS[currentSlotCount] : EXTRA_SLOT_COST;
     }
 
     @Transactional
     public SlotExpandResponse expandSlot(Long userId) {
-        User user = userRepository.findById(userId)
+        // 연달아 눌러도 한 칸씩 (유저 행 잠금)
+        User user = userRepository.findByIdForUpdate(userId)
                 .orElseThrow(() -> new RuntimeException("유저를 찾을 수 없습니다."));
 
         int currentSlot = user.getSlotCount();
-        if (currentSlot >= 10) {
-            throw new RuntimeException("슬롯이 이미 최대입니다.");
-        }
-
-        int cost = SLOT_COSTS[currentSlot];
+        int cost = getSlotCost(currentSlot);
 
         // 골드 차감
         UserCurrency currency = userCurrencyRepository
