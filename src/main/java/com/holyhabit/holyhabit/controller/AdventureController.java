@@ -78,10 +78,11 @@ public class AdventureController {
         adventureService.deleteCharacter(u.getUserId(), statId);
         return ResponseEntity.ok().build();
     }
+    // 끝내지 않은 배틀 (없으면 204)
     @GetMapping("/pending")
-    public ResponseEntity<PendingBattleResponse> getPendingBattle(
+    public ResponseEntity<BattleResponse> getPendingBattle(
             @AuthenticationPrincipal CustomUserDetails u) {
-        Optional<PendingBattleResponse> pending =
+        Optional<BattleResponse> pending =
                 adventureService.getPendingBattle(u.getUserId());
         return pending.map(ResponseEntity::ok)
                 .orElse(ResponseEntity.noContent().build());
@@ -98,11 +99,22 @@ public class AdventureController {
 
     // 모험 시작
     @PostMapping("/start")
-    public ResponseEntity<AdventureStartResponse> startBattle(
+    public ResponseEntity<BattleResponse> startBattle(
             @RequestParam Long stageId,
             @AuthenticationPrincipal CustomUserDetails u) {
         return ResponseEntity.ok(
                 adventureService.startBattle(u.getUserId(), stageId));
+    }
+
+    // 룰렛 카드 고르기 (turn = 룰렛이 나온 턴, card = 0~2)
+    @PostMapping("/{battleId}/pick")
+    public ResponseEntity<BattleResponse> pickCard(
+            @PathVariable Long battleId,
+            @RequestParam int turn,
+            @RequestParam int card,
+            @AuthenticationPrincipal CustomUserDetails u) {
+        return ResponseEntity.ok(
+                adventureService.pickCard(u.getUserId(), battleId, turn, card));
     }
 
     // 보상 확인

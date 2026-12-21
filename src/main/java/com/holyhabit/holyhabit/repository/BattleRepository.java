@@ -1,7 +1,9 @@
 package com.holyhabit.holyhabit.repository;
 
 import com.holyhabit.holyhabit.entity.Battle;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.transaction.annotation.Transactional;
@@ -11,9 +13,14 @@ import java.util.Optional;
 
 public interface BattleRepository extends JpaRepository<Battle, Long> {
 
-    Optional<Battle> findByIdAndUserId(Long id, Long userId);
+    // 처리 중인 배틀 (행 잠금: 카드·보상 버튼을 연달아 눌러도 한 번씩 처리)
+    // 예전 방식 배틀(stateJson 없음)은 찾지 않음
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT b FROM Battle b WHERE b.id = :id AND b.user.id = :userId AND b.stateJson IS NOT NULL")
+    Optional<Battle> findForUpdate(Long id, Long userId);
 
-    Optional<Battle> findTopByUserIdAndRewardsClaimedFalseOrderByCreatedAtDesc(Long userId);
+    // 끝내지 않은 배틀 (싸우는 중이거나 보상을 안 받음)
+    Optional<Battle> findTopByUserIdAndRewardsClaimedFalseAndStateJsonIsNotNullOrderByCreatedAtDesc(Long userId);
 
     // 미수령 + 7일 지난 배틀 삭제
     @Modifying

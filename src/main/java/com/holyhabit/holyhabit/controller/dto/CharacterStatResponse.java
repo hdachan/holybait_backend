@@ -30,7 +30,7 @@ public class CharacterStatResponse {
         this.baseAtk = stat.getCharacter().getBaseAtk();
         this.baseDef = stat.getCharacter().getBaseDef();
         this.baseHp = stat.getCharacter().getBaseHp();
-        this.growth = CharacterStat.growthRange(stat.getCharacter().getImageKey());
+        this.growth = CharacterStat.growthRange();
         this.maxLevel = CharacterStat.MAX_LEVEL;
         this.statId = stat.getId();
         this.characterId = stat.getCharacter().getId();

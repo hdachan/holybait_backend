@@ -56,14 +56,19 @@ public class CharacterStat {
     @Builder.Default
     private boolean isActive = false;
 
+    // 레벨업 기록 (예: "2:3/1/15,3:5/2/25"). null = 새 규칙으로 레벨업한 적 없음
+    @Column(name = "growth_log", columnDefinition = "TEXT")
+    private String growthLog;
+
     public static final int MAX_LEVEL = 20;
     private static final Random random = new Random();
 
-    // 경험치 필요량 공식: level * level * 18
-    // Lv1→2: 18, Lv5→6: 450, Lv10→11: 1800, Lv19→20: 6498
-    // Lv1→20 총합: 약 36,462 exp (하루 300 exp 기준 약 4개월)
+    // 레벨마다 필요한 경험치 (1→2, 2→3, …, 19→20). 계산기로 맞춘 값 — 경험치 = 이긴 판의 입장 코인
+    private static final int[] REQUIRED_EXP = {
+            22, 22, 22, 22, 36, 36, 36, 56, 55, 56, 55, 92, 92, 92, 92, 92, 92, 92, 92};
+
     public int getRequiredExp() {
-        return level * level * 18;
+        return REQUIRED_EXP[Math.min(level, REQUIRED_EXP.length) - 1];
     }
 
     // 경험치 비율 (0.0 ~ 1.0) — Flutter 레벨 바 표시용
@@ -91,22 +96,22 @@ public class CharacterStat {
         return levelsGained;
     }
 
-    // 레벨업 스탯 랜덤 성장 (범위는 growthRange, 관리자 사이트 캐릭터 화면도 같은 값을 보여 줌)
-    // dragon: atk +3~+6, def +1~+2, hp +10~+18
-    // knight: atk +1~+3, def +3~+6, hp +22~+35
-    // 그 외(holy 등): atk +2~+4, def +2~+4, hp +18~+25
-    public static int[] growthRange(String imageKey) {
-        // {atkMin, atkMax, defMin, defMax, hpMin, hpMax}
-        if ("char_dragon".equals(imageKey)) return new int[]{3, 6, 1, 2, 10, 18};
-        if ("char_knight".equals(imageKey)) return new int[]{1, 3, 3, 6, 22, 35};
-        return new int[]{2, 4, 2, 4, 18, 25};
+    // 레벨업마다 오르는 양 — 모든 캐릭터가 같음: 공격·방어 +1~+5, 체력 +5·10·15·20·25
+    // {atkMin, atkMax, defMin, defMax, hpMin, hpMax} (앱 세부 스탯·관리자 사이트가 같은 값을 보여 줌)
+    private static final int[] GROWTH = {1, 5, 1, 5, 5, 25};
+
+    public static int[] growthRange() {
+        return GROWTH.clone();
     }
 
     private void applyLevelUpGrowth() {
-        int[] g = growthRange(this.character.getImageKey());
-        this.atk   += g[0] + random.nextInt(g[1] - g[0] + 1);
-        this.def   += g[2] + random.nextInt(g[3] - g[2] + 1);
-        this.maxHp += g[4] + random.nextInt(g[5] - g[4] + 1);
+        int a = 1 + random.nextInt(5), d = 1 + random.nextInt(5), h = 5 * (1 + random.nextInt(5));
+        this.atk   += a;
+        this.def   += d;
+        this.maxHp += h;
+        // 레벨마다 얼마 올랐는지 기록 (나중에 "다시 돌리기"에서 씀): "레벨:공격/방어/체력"
+        String gain = level + ":" + a + "/" + d + "/" + h;
+        this.growthLog = growthLog == null ? gain : growthLog + "," + gain;
 
         // 레벨업 시 HP 전체 회복
         this.hp = this.maxHp;

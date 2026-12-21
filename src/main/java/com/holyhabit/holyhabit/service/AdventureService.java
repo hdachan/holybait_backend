@@ -1,8 +1,12 @@
 package com.holyhabit.holyhabit.service;
 
-import com.holyhabit.holyhabit.controller.dto.AdventureStartResponse;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.holyhabit.holyhabit.battle.BattleEngine;
+import com.holyhabit.holyhabit.battle.BattleState;
+import com.holyhabit.holyhabit.battle.MonsterSkill;
 import com.holyhabit.holyhabit.controller.dto.AdventureConfirmResponse;
-import com.holyhabit.holyhabit.controller.dto.PendingBattleResponse;
+import com.holyhabit.holyhabit.controller.dto.BattleResponse;
 import com.holyhabit.holyhabit.controller.dto.SlotExpandResponse;
 import com.holyhabit.holyhabit.entity.*;
 import com.holyhabit.holyhabit.repository.*;
@@ -27,17 +31,19 @@ public class AdventureService {
     private final CharacterRepository characterRepository;
     private final CharacterStatRepository characterStatRepository;
     private final BattleRepository battleRepository;
-    private final BattleLogRepository battleLogRepository;
     private final UserRepository userRepository;
     private final UserCurrencyRepository userCurrencyRepository;
     private final CurrencyLogRepository currencyLogRepository;
     private final CurrencyService currencyService;
     private final QuestService questService;
     private final ItemService itemService;
+    private final StageProgressService stageProgressService;
+    private final ObjectMapper objectMapper;
+
+    // 배틀 규칙 계산. SecureRandom = 다음에 나올 카드를 짐작할 수 없음
+    private final BattleEngine battleEngine = new BattleEngine(new java.security.SecureRandom());
 
     private static final Random random = new Random();
-
-    private static final int MAX_BATTLE_TURNS = 50;
 
     // 신규 유저가 처음 받는 캐릭터 번호 (characters.id, 기본 16 = 홀리)
     // 운영 DB 번호가 다르면 yml에 game.starter-character-id 로 덮어씀
@@ -178,19 +184,12 @@ public class AdventureService {
         return target;
     }
 
-    // 미수령 배틀 조회
+    // 끝내지 않은 배틀 — 지금 체력·자리·카드 그대로 내려줌 (장면은 다시 보여 주지 않음)
     @Transactional(readOnly = true)
-    public Optional<PendingBattleResponse> getPendingBattle(Long userId) {
+    public Optional<BattleResponse> getPendingBattle(Long userId) {
         return battleRepository
-                .findTopByUserIdAndRewardsClaimedFalseOrderByCreatedAtDesc(userId)
-                .map(battle -> {
-                    Monster monster = battle.getMonster();
-                    CharacterStat stat = getBattleStat(userId, battle);
-                    List<BattleLog> logs =
-                            battleLogRepository.findAllByBattleIdOrderByTurnAsc(battle.getId());
-                    return new PendingBattleResponse(battle, monster, stat, logs,
-                            itemService.getEquippedEffectKey(userId));
-                });
+                .findTopByUserIdAndRewardsClaimedFalseAndStateJsonIsNotNullOrderByCreatedAtDesc(userId)
+                .map(battle -> battleResponse(battle, readState(battle), List.of()));
     }
 
     // 배틀한 캐릭터 — 기록이 없거나(이전 배틀) 캐릭터가 삭제됐으면 현재 착용 캐릭터
@@ -207,30 +206,33 @@ public class AdventureService {
     // 배틀 포기
     @Transactional
     public void abandonBattle(Long userId, Long battleId) {
-        Battle battle = battleRepository.findByIdAndUserId(battleId, userId)
+        Battle battle = battleRepository.findForUpdate(battleId, userId)
                 .orElseThrow(() -> new RuntimeException("배틀을 찾을 수 없습니다."));
-        battleLogRepository.deleteAllByBattleId(battleId);
         battleRepository.delete(battle);
         log.info("userId={} battleId={} 배틀 포기", userId, battleId);
     }
 
-    // 모험 시작
+    // 모험 시작 → 첫 룰렛(또는 끝)까지 계산해서 내려줌
     @Transactional
-    public AdventureStartResponse startBattle(Long userId, Long stageId) {
+    public BattleResponse startBattle(Long userId, Long stageId) {
+        // 같은 유저의 동시 시작을 한 줄로 (잠금이 트랜잭션의 첫 조회여야 함)
+        User user = userRepository.findByIdForUpdate(userId)
+                .orElseThrow(() -> new RuntimeException("유저를 찾을 수 없습니다."));
+
+        if (battleRepository
+                .findTopByUserIdAndRewardsClaimedFalseAndStateJsonIsNotNullOrderByCreatedAtDesc(userId)
+                .isPresent()) {
+            throw new RuntimeException("끝내지 않은 배틀이 있어요.");
+        }
+
         Stage stage = stageRepository.findById(stageId)
                 .orElseThrow(() -> new RuntimeException("스테이지를 찾을 수 없습니다."));
 
         CharacterStat stat = getActiveStat(userId);
 
-        if (stat.getLevel() < stage.getMinLevel()) {
-            throw new RuntimeException("레벨이 부족합니다. (필요: Lv" + stage.getMinLevel() + ")");
-        }
-
-        User user = userRepository.findById(userId)
-                .orElseThrow(() -> new RuntimeException("유저를 찾을 수 없습니다."));
-        if (user.getTotalSteps() < stage.getRequiredSteps()) {
-            throw new RuntimeException(
-                    "누적 걸음수가 부족합니다. (필요: " + stage.getRequiredSteps() + "보)");
+        // 앞 스테이지를 이겨야 열림 (숨긴 행성의 스테이지도 여기서 막힘)
+        if (!stageProgressService.progress(userId).open().contains(stageId)) {
+            throw new RuntimeException("아직 열리지 않은 스테이지예요.");
         }
 
         var currency = currencyService.getCurrency(userId);
@@ -242,43 +244,90 @@ public class AdventureService {
         Monster monster = monsterRepository.findRandomByStageId(stageId)
                 .orElseThrow(() -> new RuntimeException("몬스터를 찾을 수 없습니다."));
 
-        BattleCalcResult calc = calculateBattle(stat, monster);
+        BattleState state = new BattleState();
+        state.setPlayerHp(stat.getMaxHp());
+        state.setPlayerMaxHp(stat.getMaxHp());
+        state.setPlayerAtk(stat.getAtk());
+        state.setPlayerDef(stat.getDef());
+        state.setDoubleChance(stat.getDoubleAttackChance());
+        state.setMonsterHp(monster.getHp());
+        state.setMonsterMaxHp(monster.getHp());
+        state.setMonsterAtk(monster.getAtk());
+        state.setMonsterDef(monster.getDef());
+        state.setSkillDamage(monster.battleSkillDamage());
+        state.setSkillChance(monster.battleSkillChance());
+        state.setSkills(MonsterSkill.parse(monster.getSkills()));
+        List<BattleState.Event> events = battleEngine.start(state);
 
         Battle battle = Battle.builder()
-                .user(userRepository.getReferenceById(userId))
+                .user(user)
                 .monster(monster)
-                .result(calc.result())
                 .characterStatId(stat.getId())
                 .playerMaxHp(stat.getMaxHp())
                 .playerAtk(stat.getAtk())
                 .playerDef(stat.getDef())
                 .build();
+        saveState(battle, state);
         battleRepository.save(battle);
 
-        for (BattleLogEntry entry : calc.logs()) {
-            battleLogRepository.save(BattleLog.builder()
-                    .battle(battle)
-                    .turn(entry.turn())
-                    .actor(entry.actor())
-                    .damage(entry.damage())
-                    .isDoubleAttack(entry.isDoubleAttack())
-                    .playerHpAfter(entry.playerHpAfter())
-                    .monsterHpAfter(entry.monsterHpAfter())
-                    .build());
-        }
+        return battleResponse(battle, state, events);
+    }
 
-        return new AdventureStartResponse(battle, monster, stat, calc.logs(),
-                itemService.getEquippedEffectKey(userId));
+    // 룰렛에서 카드 고르기 → 다음 룰렛(또는 끝)까지
+    // turn = 그 룰렛이 나온 턴. 응답을 못 받아 같은 요청을 다시 보내면 같은 결과를 다시 줌
+    @Transactional
+    public BattleResponse pickCard(Long userId, Long battleId, int turn, int card) {
+        Battle battle = battleRepository.findForUpdate(battleId, userId)
+                .orElseThrow(() -> new RuntimeException("배틀을 찾을 수 없습니다."));
+        BattleState state = readState(battle);
+
+        if (turn == state.getLastPickTurn()) {
+            return battleResponse(battle, state, state.getLastEvents());
+        }
+        if (battle.getResult() != null || turn != state.getTurn()) {
+            return battleResponse(battle, state, List.of()); // 이미 지나간 룰렛 → 지금 상태만
+        }
+        List<BattleState.Event> events = battleEngine.pick(state, card);
+        saveState(battle, state);
+        return battleResponse(battle, state, events);
+    }
+
+    private BattleResponse battleResponse(Battle battle, BattleState state, List<BattleState.Event> events) {
+        return new BattleResponse(battle, state, events,
+                itemService.getEquippedEffectKey(battle.getUser().getId()));
+    }
+
+    private void saveState(Battle battle, BattleState state) {
+        try {
+            battle.saveProgress(objectMapper.writeValueAsString(state), switch (state.getStatus()) {
+                case WIN -> BattleResult.WIN;
+                case LOSE -> BattleResult.LOSE;
+                case PICK -> null;
+            });
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("배틀 상태 저장 실패", e);
+        }
+    }
+
+    private BattleState readState(Battle battle) {
+        try {
+            return objectMapper.readValue(battle.getStateJson(), BattleState.class);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("배틀 상태 읽기 실패 battleId=" + battle.getId(), e);
+        }
     }
 
     // 보상 수령
     @Transactional
     public AdventureConfirmResponse confirmRewards(Long userId, Long battleId) {
-        Battle battle = battleRepository.findByIdAndUserId(battleId, userId)
+        Battle battle = battleRepository.findForUpdate(battleId, userId)
                 .orElseThrow(() -> new RuntimeException("배틀을 찾을 수 없습니다."));
 
         if (battle.isRewardsClaimed()) {
             throw new RuntimeException("이미 보상을 수령했습니다.");
+        }
+        if (battle.getResult() == null) {
+            throw new RuntimeException("아직 끝나지 않은 배틀입니다.");
         }
 
         battle.claimRewards();
@@ -294,8 +343,14 @@ public class AdventureService {
         int goldGained = 0;
         int levelsGained = 0;
         GameCharacter droppedCharacter = null;
+        Stage openedStage = null; // 이번에 이겨서 새로 열린 스테이지
+        Stage stage = battle.getMonster().getStage();
+        boolean win = battle.getResult() == BattleResult.WIN;
+        Integer material = win ? stage.getMaterialWin() : stage.getMaterialLose();
+        int materialGained = itemService.addMaterial(userId, Item.KEY_COMMON_MATERIAL, material == null ? 0 : material);
 
-        if (battle.getResult() == BattleResult.WIN) {
+        if (win) {
+            openedStage = stageProgressService.recordWin(userId, stage.getId());
             Monster monster = battle.getMonster();
             expGained = monster.getExpReward();
             goldGained = monster.getGoldReward();
@@ -311,7 +366,7 @@ public class AdventureService {
                 questService.progressQuest(userId, "level_up");
             }
 
-            // 캐릭터 드롭 — 몬스터에 지정된 캐릭터 5% 확률
+            // 캐릭터 드롭 (확률은 몬스터마다 dropChance)
             droppedCharacter = tryDropCharacter(userId, battle.getMonster());
             if (droppedCharacter != null) {
                 log.info("userId={} 캐릭터 드롭 발생: characterId={}",
@@ -319,23 +374,18 @@ public class AdventureService {
             }
         }
 
-        // 보상 수령 완료 → battle_logs 삭제
-        battleLogRepository.deleteAllByBattleId(battleId);
-        log.info("userId={} battleId={} 보상 수령 완료, 로그 삭제", userId, battleId);
+        log.info("userId={} battleId={} 보상 수령 완료", userId, battleId);
 
         return new AdventureConfirmResponse(
                 battle.getResult(), expGained, goldGained,
                 levelsGained, stat, droppedCharacter,
-                prevLevel, prevAtk, prevDef, prevMaxHp);
+                prevLevel, prevAtk, prevDef, prevMaxHp,
+                materialGained, openedStage);
     }
 
     // 캐릭터 드롭 처리
-    // 몬스터에 dropCharacter 지정된 경우 dropChance 확률로 드롭
-    // dropCharacter가 null이면 드롭 없음
+    // dropChance 확률로 드롭. dropCharacter가 비어 있으면 기본 캐릭터 중 하나가 랜덤으로 나옴
     private GameCharacter tryDropCharacter(Long userId, Monster monster) {
-        // 드롭 캐릭터 미지정 몬스터 → 드롭 없음
-        if (monster.getDropCharacter() == null) return null;
-
         // 몬스터별 드롭 확률 체크
         if (random.nextDouble() >= monster.getDropChance()) return null;
 
@@ -350,6 +400,11 @@ public class AdventureService {
         }
 
         GameCharacter dropped = monster.getDropCharacter();
+        if (dropped == null) {
+            List<GameCharacter> all = characterRepository.findAllByOrderByIdAsc();
+            if (all.isEmpty()) return null;
+            dropped = all.get(random.nextInt(all.size()));
+        }
 
         // CharacterStat 새로 생성 (중복 보유 가능)
         CharacterStat newStat = CharacterStat.builder()
@@ -366,41 +421,6 @@ public class AdventureService {
         characterStatRepository.save(newStat);
 
         return dropped;
-    }
-
-    private BattleCalcResult calculateBattle(CharacterStat player, Monster monster) {
-        int playerHp = player.getMaxHp();
-        int monsterHp = monster.getHp();
-        List<BattleLogEntry> logs = new ArrayList<>();
-        int turn = 0;
-
-        // 턴 상한 (사용자 결정: 50턴, 넘기면 패배)
-        // 정상 배틀은 5~35턴. 방어형(아이언 나이트)이 1데미지씩 주고받으면 수백 턴까지 길어져
-        // 재생 시간·battle_logs 저장량이 커지는 것을 막음
-        while (playerHp > 0 && monsterHp > 0 && turn < MAX_BATTLE_TURNS) {
-            turn++;
-
-            // 플레이어 공격
-            boolean playerDouble = random.nextDouble() < player.getDoubleAttackChance();
-            int playerDmg = Math.max(1, player.getAtk() - monster.getDef());
-            if (playerDouble) playerDmg *= 2;
-            monsterHp = Math.max(0, monsterHp - playerDmg);
-            logs.add(new BattleLogEntry(turn, "PLAYER", playerDmg,
-                    playerDouble, playerHp, monsterHp));
-
-            if (monsterHp <= 0) break;
-
-            // 몬스터 공격
-            boolean monsterDouble = random.nextDouble() < monster.getDoubleAttackChance();
-            int monsterDmg = Math.max(1, monster.getAtk() - player.getDef());
-            if (monsterDouble) monsterDmg *= 2;
-            playerHp = Math.max(0, playerHp - monsterDmg);
-            logs.add(new BattleLogEntry(turn, "MONSTER", monsterDmg,
-                    monsterDouble, playerHp, monsterHp));
-        }
-
-        return new BattleCalcResult(
-                monsterHp <= 0 ? BattleResult.WIN : BattleResult.LOSE, logs);
     }
 
     // 신규 유저에게 시작 캐릭터 1개만 지급 (착용 상태)
@@ -429,10 +449,4 @@ public class AdventureService {
                 .build();
         return new ArrayList<>(List.of(characterStatRepository.save(stat)));
     }
-
-    public record BattleLogEntry(
-            int turn, String actor, int damage,
-            boolean isDoubleAttack, int playerHpAfter, int monsterHpAfter) {}
-
-    private record BattleCalcResult(BattleResult result, List<BattleLogEntry> logs) {}
 }

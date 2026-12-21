@@ -73,6 +73,23 @@ public class ItemService {
         }
     }
 
+    // 재료 주기. 실제로 준 개수 (아이템이 DB에 없으면 0)
+    @Transactional
+    public int addMaterial(Long userId, String itemKey, int amount) {
+        if (amount <= 0) return 0;
+        Item item = itemRepository.findByItemKey(itemKey).orElse(null);
+        if (item == null) return 0;
+        userItemRepository.findForUpdate(userId, item.getId()).ifPresentOrElse(
+                ui -> ui.addQuantity(amount),
+                () -> userItemRepository.save(UserItem.builder()
+                        .user(userRepository.getReferenceById(userId))
+                        .item(item)
+                        .quantity(amount)
+                        .source("BATTLE")
+                        .build()));
+        return amount;
+    }
+
     // 배틀에서 쓸 내 공격 이펙트 키 (없으면 null → 앱 기본값)
     @Transactional(readOnly = true)
     public String getEquippedEffectKey(Long userId) {

@@ -6,7 +6,7 @@ import java.time.LocalDateTime;
 
 // 유저가 가진 아이템 (계정 단위)
 // - EFFECT: quantity 항상 1, equipped = 착용 중
-// - 나중에 MATERIAL: quantity가 쌓임, equipped 안 씀
+// - MATERIAL: quantity가 쌓임, equipped 안 씀
 @Entity
 @Table(name = "user_items",
         uniqueConstraints = @UniqueConstraint(columnNames = {"user_id", "item_id"}))
@@ -46,6 +46,10 @@ public class UserItem {
     @PrePersist
     protected void onCreate() {
         if (this.acquiredAt == null) this.acquiredAt = LocalDateTime.now();
+    }
+
+    public void addQuantity(int amount) {
+        this.quantity += amount;
     }
 
     public void setEquipped(boolean equipped) {

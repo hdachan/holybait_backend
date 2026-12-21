@@ -24,9 +24,14 @@ public class Battle {
     @JoinColumn(name = "monster_id", nullable = false)
     private Monster monster;
 
+    // null = 아직 싸우는 중
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
     private BattleResult result;
+
+    // 진행 상태 (BattleState JSON) — 카드를 고를 때마다 저장, 앱이 꺼져도 여기서 이어함
+    // null = 카드 방식 이전의 예전 배틀 (이어하기·보상 대상 아님)
+    @Column(name = "state_json", columnDefinition = "TEXT")
+    private String stateJson;
 
     // false = 아직 보상 미수령, true = 마지막 확인 버튼 눌러서 보상 수령 완료
     @Column(nullable = false)
@@ -47,4 +52,9 @@ public class Battle {
     void prePersist() { this.createdAt = LocalDateTime.now(); }
 
     public void claimRewards() { this.rewardsClaimed = true; }
+
+    public void saveProgress(String stateJson, BattleResult result) {
+        this.stateJson = stateJson;
+        this.result = result;
+    }
 }

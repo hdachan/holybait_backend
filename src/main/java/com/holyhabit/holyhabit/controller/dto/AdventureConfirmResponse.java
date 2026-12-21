@@ -3,6 +3,7 @@ package com.holyhabit.holyhabit.controller.dto;
 import com.holyhabit.holyhabit.entity.BattleResult;
 import com.holyhabit.holyhabit.entity.CharacterStat;
 import com.holyhabit.holyhabit.entity.GameCharacter;
+import com.holyhabit.holyhabit.entity.Stage;
 import lombok.Getter;
 
 @Getter
@@ -28,12 +29,21 @@ public class AdventureConfirmResponse {
     private final String droppedCharacterName;
     private final String droppedCharacterImageKey;
 
+    // 흔한 재료를 받은 개수 (졌을 때도 조금)
+    private final int materialGained;
+    // 이번에 새로 열린 스테이지 (예: "1-2"). 없으면 null
+    private final String openedStage;
+
     public AdventureConfirmResponse(BattleResult result, int expGained,
                                     int goldGained, int levelsGained,
                                     CharacterStat stat,
                                     GameCharacter droppedCharacter,
                                     int prevLevel, int prevAtk,
-                                    int prevDef, int prevMaxHp) {
+                                    int prevDef, int prevMaxHp,
+                                    int materialGained, Stage openedStage) {
+        this.materialGained = materialGained;
+        this.openedStage = openedStage == null ? null
+                : openedStage.getCode() != null ? openedStage.getCode() : openedStage.getName();
         this.prevLevel = prevLevel;
         this.prevAtk = prevAtk;
         this.prevDef = prevDef;

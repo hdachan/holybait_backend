@@ -15,6 +15,8 @@ import java.time.LocalDateTime;
 public class Item {
 
     public static final String TYPE_EFFECT = "EFFECT";
+    public static final String TYPE_MATERIAL = "MATERIAL";
+    public static final String KEY_COMMON_MATERIAL = "material_common"; // 흔한 재료
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

@@ -122,7 +122,8 @@ public class AdminUserService {
                         "SELECT b FROM Battle b JOIN FETCH b.monster WHERE b.user.id = :id ORDER BY b.id DESC",
                         Battle.class)
                 .setParameter("id", userId).setMaxResults(10).getResultList().stream()
-                .map(b -> new BattleInfo(b.getId(), b.getMonster().getName(), b.getResult().name(),
+                .map(b -> new BattleInfo(b.getId(), b.getMonster().getName(),
+                        b.getResult() == null ? "진행 중" : b.getResult().name(),
                         b.isRewardsClaimed(), b.getCreatedAt()))
                 .toList();
 

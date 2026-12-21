@@ -72,7 +72,7 @@ public class AdminGameService {
                 .sorted(Comparator.comparing(GameCharacter::getId))
                 .map(c -> new CharacterInfoDto(c.getId(), c.getName(), c.getDescription(), c.getImageKey(),
                         c.getBaseHp(), c.getBaseAtk(), c.getBaseDef(), c.getDoubleAttackChance(),
-                        CharacterStat.growthRange(c.getImageKey()),
+                        CharacterStat.growthRange(),
                         c.getId().equals(starterCharacterId),
                         owners.getOrDefault(c.getId(), 0L), stats.getOrDefault(c.getId(), 0L),
                         drops.getOrDefault(c.getId(), List.of())))
@@ -206,9 +206,7 @@ public class AdminGameService {
                     .orElseThrow(() -> new IllegalArgumentException("드롭 캐릭터를 찾을 수 없어요."));
         }
         double dropChance = AdminSupport.chance(r.dropChance() == null ? 0.0 : r.dropChance(), "드롭 확률");
-        if (drop == null && dropChance > 0) {
-            throw new IllegalArgumentException("드롭 캐릭터를 고르지 않았으면 드롭 확률은 0이어야 해요.");
-        }
+        // 드롭 캐릭터를 안 고르고 확률만 있으면 = 기본 캐릭터 중 하나가 랜덤으로 나옴
         String attackEffect = AdminSupport.text(r.attackEffect(), "공격 이펙트", 50, false);
         if (attackEffect != null && !attackEffect.matches("[a-z0-9_]+")) {
             throw new IllegalArgumentException("공격 이펙트는 영어 소문자·숫자·_ 만 쓸 수 있어요. (예: bite)");

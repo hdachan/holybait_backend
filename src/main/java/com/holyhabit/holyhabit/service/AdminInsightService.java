@@ -35,7 +35,8 @@ public class AdminInsightService {
         Map<Long, long[]> counts = new HashMap<>(); // {wins, losses, unclaimed}
         em.createQuery("SELECT b.monster.id, b.result, COUNT(b), " +
                         "SUM(CASE WHEN b.rewardsClaimed = false THEN 1 ELSE 0 END) " +
-                        "FROM Battle b WHERE b.createdAt >= :t GROUP BY b.monster.id, b.result", Object[].class)
+                        "FROM Battle b WHERE b.createdAt >= :t AND b.result IS NOT NULL " +
+                        "GROUP BY b.monster.id, b.result", Object[].class)
                 .setParameter("t", t).getResultList().forEach(r -> {
                     long[] c = counts.computeIfAbsent((Long) r[0], k -> new long[3]);
                     long n = ((Number) r[2]).longValue();
@@ -46,7 +47,8 @@ public class AdminInsightService {
 
         Map<Long, Object[]> players = new HashMap<>();
         em.createQuery("SELECT b.monster.id, COUNT(DISTINCT b.user.id), AVG(b.playerMaxHp), AVG(b.playerAtk), " +
-                        "AVG(b.playerDef) FROM Battle b WHERE b.createdAt >= :t GROUP BY b.monster.id", Object[].class)
+                        "AVG(b.playerDef) FROM Battle b WHERE b.createdAt >= :t AND b.result IS NOT NULL " +
+                        "GROUP BY b.monster.id", Object[].class)
                 .setParameter("t", t).getResultList().forEach(r -> players.put((Long) r[0], r));
 
         List<MonsterBalance> list = em.createQuery(

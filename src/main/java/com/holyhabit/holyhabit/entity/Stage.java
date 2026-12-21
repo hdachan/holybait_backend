@@ -21,20 +21,31 @@ public class Stage {
     private String description;    // 설명
 
     @Column(nullable = false)
-    private int minLevel;          // 입장 가능 최소 레벨
+    private int minLevel;          // 예전 입장 레벨 (지금은 안 씀: 앞 스테이지를 이기면 열림)
 
     @Column(nullable = false)
-    private int maxLevel;          // 권장 최대 레벨
+    private int maxLevel;          // 권장 레벨 (표시용)
 
     @Column(nullable = false)
     private int shoeCoinCost;      // 입장 신발코인 비용
 
-    // 입장에 필요한 누적 걸음수 (기본 0 = 제한 없음)
+    // 예전 입장 조건: 누적 걸음수 (지금은 안 씀)
     @Column(name = "required_steps", nullable = false)
     @Builder.Default
     private long requiredSteps = 0L;
 
     private String imageKey;       // Flutter 이미지 키
+
+    // 화면에 보이는 번호 (예: 1-1). null = 예전 구역
+    @Column(name = "code", length = 10)
+    private String code;
+
+    // 흔한 재료 보상 (이기면 / 지면). null = 없음
+    @Column(name = "material_win")
+    private Integer materialWin;
+
+    @Column(name = "material_lose")
+    private Integer materialLose;
 
     // 관리자 사이트에서 수정
     public void adminUpdate(String name, String description, int minLevel, int maxLevel,

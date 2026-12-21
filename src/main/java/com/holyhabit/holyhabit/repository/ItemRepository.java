@@ -8,4 +8,6 @@ import java.util.List;
 public interface ItemRepository extends JpaRepository<Item, Long> {
 
     List<Item> findAllByTypeAndIsActiveTrueOrderBySortOrderAscIdAsc(String type);
+
+    java.util.Optional<Item> findByItemKey(String itemKey);
 }
