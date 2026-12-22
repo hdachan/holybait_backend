@@ -17,7 +17,6 @@ import java.time.ZoneId;
 @RequiredArgsConstructor
 public class StepService {
 
-    private static final int DAILY_SHOE_COIN_CAP = 20;
     private static final int STEPS_PER_COIN = 1000;
     public static final int MAX_DAILY_STEPS = 100_000;      // 하루 최대 인정 걸음
     private static final int MAX_STEP_LOG_DAYS_AGO = 3;      // 며칠 전 날짜까지 저장 허용
@@ -42,8 +41,8 @@ public class StepService {
         int totalTodayEarned = currencyLogRepository
                 .sumAmountByUserAndTypeAndPeriod(userId, CurrencyType.SHOE_COIN, from, to);
 
-        if (totalTodayEarned >= DAILY_SHOE_COIN_CAP) {
-            return new StepRewardResponse(0, totalTodayEarned, DAILY_SHOE_COIN_CAP, false);
+        if (totalTodayEarned >= GameRule.DAILY_COIN.get()) {
+            return new StepRewardResponse(0, totalTodayEarned, GameRule.DAILY_COIN.get(), false);
         }
 
         // 총 걸음으로 받을 수 있는 코인
@@ -57,14 +56,14 @@ public class StepService {
         // 지금 받을 수 있는 코인
         int canGrant = earnableCoins - alreadyGrantedByStep;
         if (canGrant <= 0) {
-            return new StepRewardResponse(0, totalTodayEarned, DAILY_SHOE_COIN_CAP, false);
+            return new StepRewardResponse(0, totalTodayEarned, GameRule.DAILY_COIN.get(), false);
         }
 
         // 하루 캡 적용
-        int remaining = DAILY_SHOE_COIN_CAP - totalTodayEarned;
+        int remaining = GameRule.DAILY_COIN.get() - totalTodayEarned;
         int grant = Math.min(canGrant, remaining);
         if (grant <= 0) {
-            return new StepRewardResponse(0, totalTodayEarned, DAILY_SHOE_COIN_CAP, false);
+            return new StepRewardResponse(0, totalTodayEarned, GameRule.DAILY_COIN.get(), false);
         }
 
         // 코인 지급
@@ -84,7 +83,7 @@ public class StepService {
         log.info("userId={} 걸음 신발코인 {}개 지급 (총걸음={}, 오늘총={})",
                 userId, grant, totalSteps, totalTodayEarned + grant);
 
-        return new StepRewardResponse(grant, totalTodayEarned + grant, DAILY_SHOE_COIN_CAP, true);
+        return new StepRewardResponse(grant, totalTodayEarned + grant, GameRule.DAILY_COIN.get(), true);
     }
 
     // 걸음 수 저장 (자정 — 다음날 앱 켤 때 어제 걸음 수 전송)

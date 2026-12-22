@@ -73,7 +73,8 @@ public class Quest {
 
     // 관리자 사이트에서 수정 (type·action_type은 유저 진행 기록과 묶여 있어 바꾸지 않음)
     public void adminUpdate(String title, String description, Integer targetCount,
-                            Integer rewardGold, Integer rewardExp, Integer sortOrder, Boolean isActive) {
+                            Integer rewardGold, Integer rewardExp, Integer sortOrder, Boolean isActive,
+                            Integer rewardShoeCoin, String rewardItemKey, Integer rewardItemCount) {
         this.title = title;
         this.description = description;
         this.targetCount = targetCount;
@@ -81,5 +82,8 @@ public class Quest {
         this.rewardExp = rewardExp;
         this.sortOrder = sortOrder;
         this.isActive = isActive;
+        this.rewardShoeCoin = rewardShoeCoin;
+        this.rewardItemKey = rewardItemKey;
+        this.rewardItemCount = rewardItemCount;
     }
 }

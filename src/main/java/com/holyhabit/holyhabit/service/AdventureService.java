@@ -134,11 +134,9 @@ public class AdventureService {
         return java.util.Arrays.stream(SLOT_COSTS).boxed().toList();
     }
 
-    // 11칸부터는 한 칸에 5,000골드로 계속 열 수 있음
-    public static final int EXTRA_SLOT_COST = 5000;
-
+    // 11칸부터는 한 칸에 같은 가격(기본 5,000골드)으로 계속 열 수 있음
     public static int getSlotCost(int currentSlotCount) {
-        return currentSlotCount < SLOT_COSTS.length ? SLOT_COSTS[currentSlotCount] : EXTRA_SLOT_COST;
+        return currentSlotCount < SLOT_COSTS.length ? SLOT_COSTS[currentSlotCount] : GameRule.EXTRA_SLOT_COST.get();
     }
 
     @Transactional
@@ -282,6 +280,8 @@ public class AdventureService {
                 .orElseThrow(() -> new RuntimeException("몬스터를 찾을 수 없습니다."));
 
         BattleState state = new BattleState();
+        if (stage.getMapRows() != null) state.setRows(stage.getMapRows());
+        if (stage.getMapCols() != null) state.setCols(stage.getMapCols());
         state.setPlayerHp(stat.getMaxHp());
         state.setPlayerMaxHp(stat.getMaxHp());
         state.setPlayerAtk(stat.getAtk());
@@ -446,9 +446,9 @@ public class AdventureService {
 
         GameCharacter dropped = monster.getDropCharacter();
         if (dropped == null) {
-            List<GameCharacter> all = characterRepository.findAllByBaseCharacterIdIsNullOrderByIdAsc();
-            if (all.isEmpty()) return null;
-            dropped = all.get(random.nextInt(all.size()));
+            dropped = GameCharacter.pickRandom(
+                    characterRepository.findAllByBaseCharacterIdIsNullOrderByIdAsc(), random);
+            if (dropped == null) return null;
         }
 
         // CharacterStat 새로 생성 (중복 보유 가능)

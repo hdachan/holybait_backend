@@ -31,6 +31,7 @@ public class AdminUserService {
     private final UserItemRepository userItemRepository;
     private final RefreshTokenRepository refreshTokenRepository;
     private final AdminLogService adminLogService;
+    private final ItemService itemService;
 
     // ── 목록·검색 ──
 
@@ -102,7 +103,8 @@ public class AdminUserService {
                     return new ItemOwnership(i.getId(), i.getType(), i.getItemKey(), i.getName(),
                             isDefault, ui != null || isDefault, equipped,
                             ui != null ? ui.getSource() : (isDefault ? "DEFAULT" : null),
-                            ui != null ? ui.getAcquiredAt() : null);
+                            ui != null ? ui.getAcquiredAt() : null,
+                            ui != null ? ui.getQuantity() : (isDefault ? 1 : 0));
                 })
                 .toList();
 
@@ -225,6 +227,13 @@ public class AdminUserService {
                 .orElseThrow(() -> new IllegalArgumentException("아이템을 찾을 수 없어요."));
         if (Boolean.TRUE.equals(item.getIsDefault())) {
             throw new IllegalArgumentException("기본 아이템은 모두가 이미 가지고 있어요.");
+        }
+        if (Item.TYPE_MATERIAL.equals(item.getType())) { // 재료·조각은 이미 있어도 더 줄 수 있음
+            int count = AdminSupport.number(req.count() == null ? Integer.valueOf(1) : req.count(), "개수", 1, 10_000);
+            itemService.addMaterial(userId, item.getItemKey(), count, "ADMIN");
+            adminLogService.record(adminUserId, "USER_ITEM_GRANT", "user#" + userId,
+                    item.getName() + " (" + item.getItemKey() + ") " + count + "개 지급 / 사유: " + reason, ip);
+            return detail(userId);
         }
         if (userItemRepository.findByUserIdAndItemId(userId, item.getId()).isPresent()) {
             throw new IllegalArgumentException("이미 가진 아이템이에요.");

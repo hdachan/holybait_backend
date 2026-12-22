@@ -4,6 +4,9 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.persistence.*;
 import lombok.*;
 
+import java.util.List;
+import java.util.Random;
+
 @Entity
 @Table(name = "characters")
 @Getter
@@ -52,4 +55,50 @@ public class GameCharacter {
     // 최고 레벨. null = 20
     @Column(name = "max_level")
     private Integer maxLevel;
+
+    // 숨기기: 뽑기·드롭·전직에 새로 안 나옴 (이미 가진 사람은 그대로). null = 보임
+    @Column(name = "is_hidden")
+    private Boolean isHidden;
+
+    // 뽑기·랜덤 드롭에서 나오는 비율. null = 1 (모두 같으면 같은 확률), 0 = 안 나옴
+    @Column(name = "gacha_weight")
+    private Integer gachaWeight;
+
+    public boolean hidden() {
+        return Boolean.TRUE.equals(isHidden);
+    }
+
+    public int weight() {
+        return hidden() ? 0 : gachaWeight == null ? 1 : gachaWeight;
+    }
+
+    // 비율대로 하나 고르기. 나올 수 있는 캐릭터가 없으면 null
+    public static GameCharacter pickRandom(List<GameCharacter> list, Random random) {
+        int sum = list.stream().mapToInt(GameCharacter::weight).sum();
+        if (sum <= 0) return null;
+        int x = random.nextInt(sum);
+        for (GameCharacter c : list) {
+            x -= c.weight();
+            if (x < 0) return c;
+        }
+        return null;
+    }
+
+    // 관리자 사이트에서 수정 (어떤 캐릭터의 전직인지는 가진 사람이 있어서 바꾸지 않음)
+    public void adminUpdate(String name, String description, String imageKey, int baseHp, int baseAtk, int baseDef,
+                            double doubleAttackChance, String pieceKey, Integer skillDamage, Integer maxLevel,
+                            Integer gachaWeight, boolean hidden) {
+        this.name = name;
+        this.description = description;
+        this.imageKey = imageKey;
+        this.baseHp = baseHp;
+        this.baseAtk = baseAtk;
+        this.baseDef = baseDef;
+        this.doubleAttackChance = doubleAttackChance;
+        this.pieceKey = pieceKey;
+        this.skillDamage = skillDamage;
+        this.maxLevel = maxLevel;
+        this.gachaWeight = gachaWeight;
+        this.isHidden = hidden;
+    }
 }

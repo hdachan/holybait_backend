@@ -3,6 +3,7 @@ package com.holyhabit.holyhabit.controller;
 import com.holyhabit.holyhabit.controller.dto.AdminDtos.*;
 import com.holyhabit.holyhabit.security.CustomUserDetails;
 import com.holyhabit.holyhabit.service.AdminGameService;
+import com.holyhabit.holyhabit.service.GameRuleService;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -21,16 +22,43 @@ import java.util.List;
 public class AdminGameController {
 
     private final AdminGameService game;
+    private final GameRuleService gameRules;
 
     @GetMapping("/options")
     public ResponseEntity<GameOptions> options() {
         return ResponseEntity.ok(game.options());
     }
 
-    // ── 캐릭터 (보기 전용) ──
+    // ── 캐릭터·전직 ──
     @GetMapping("/characters")
     public ResponseEntity<List<CharacterInfoDto>> characters() {
         return ResponseEntity.ok(game.characters());
+    }
+
+    @PostMapping("/characters")
+    public ResponseEntity<List<CharacterInfoDto>> createCharacter(@AuthenticationPrincipal CustomUserDetails a,
+                                                                  @RequestBody CharacterRequest body, HttpServletRequest req) {
+        return ResponseEntity.ok(game.createCharacter(a.getUserId(), body, req.getRemoteAddr()));
+    }
+
+    @PutMapping("/characters/{id}")
+    public ResponseEntity<List<CharacterInfoDto>> updateCharacter(@AuthenticationPrincipal CustomUserDetails a, @PathVariable Long id,
+                                                                  @RequestBody CharacterRequest body, HttpServletRequest req) {
+        return ResponseEntity.ok(game.updateCharacter(a.getUserId(), id, body, req.getRemoteAddr()));
+    }
+
+    // ── 게임 규칙 (카드 비율·전직 비용·경험치 표 등) ──
+    @GetMapping("/rules")
+    public ResponseEntity<GameRules> rules() {
+        return ResponseEntity.ok(gameRules.rules());
+    }
+
+    @PutMapping("/rules")
+    public ResponseEntity<GameRules> updateRules(@AuthenticationPrincipal CustomUserDetails a,
+                                                 @RequestBody GameRulesRequest body, HttpServletRequest req) {
+        gameRules.update(a.getUserId(), body, req.getRemoteAddr());
+        gameRules.reload(); // 저장이 끝난 뒤에 반영
+        return ResponseEntity.ok(gameRules.rules());
     }
 
     // ── 아이템 ──

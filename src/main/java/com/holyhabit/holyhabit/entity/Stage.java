@@ -54,9 +54,18 @@ public class Stage {
     @Column(name = "piece_keys", length = 255)
     private String pieceKeys;
 
+    // 배틀 맵 크기 (줄 × 칸). null = 3
+    @Column(name = "map_rows")
+    private Integer mapRows;
+
+    @Column(name = "map_cols")
+    private Integer mapCols;
+
     // 관리자 사이트에서 수정
     public void adminUpdate(String name, String description, int minLevel, int maxLevel,
-                            int shoeCoinCost, long requiredSteps, String imageKey) {
+                            int shoeCoinCost, long requiredSteps, String imageKey,
+                            String code, Integer materialWin, Integer materialLose,
+                            Double pieceChance, String pieceKeys, Integer mapRows, Integer mapCols) {
         this.name = name;
         this.description = description;
         this.minLevel = minLevel;
@@ -64,5 +73,12 @@ public class Stage {
         this.shoeCoinCost = shoeCoinCost;
         this.requiredSteps = requiredSteps;
         this.imageKey = imageKey;
+        this.code = code;
+        this.materialWin = materialWin;
+        this.materialLose = materialLose;
+        this.pieceChance = pieceChance;
+        this.pieceKeys = pieceKeys;
+        this.mapRows = mapRows;
+        this.mapCols = mapCols;
     }
 }

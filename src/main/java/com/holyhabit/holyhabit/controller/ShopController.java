@@ -2,6 +2,7 @@ package com.holyhabit.holyhabit.controller;
 
 import com.holyhabit.holyhabit.controller.dto.ShopGachaResponse;
 import com.holyhabit.holyhabit.controller.dto.ShopPricesResponse;
+import com.holyhabit.holyhabit.entity.GameRule;
 import com.holyhabit.holyhabit.security.CustomUserDetails;
 import com.holyhabit.holyhabit.service.AdventureService;
 import com.holyhabit.holyhabit.service.ShopService;
@@ -21,8 +22,8 @@ public class ShopController {
     @GetMapping("/prices")
     public ResponseEntity<ShopPricesResponse> prices() {
         return ResponseEntity.ok(new ShopPricesResponse(
-                ShopService.GACHA_COST, AdventureService.getSlotCosts(),
-                AdventureService.EXTRA_SLOT_COST));
+                GameRule.GACHA_COST.get(), AdventureService.getSlotCosts(),
+                GameRule.EXTRA_SLOT_COST.get()));
     }
 
     // 캐릭터 뽑기 — POST /shop/gacha

@@ -77,7 +77,7 @@ public class AdminInsightService {
 
         LocalDate today = LocalDate.now();
         LocalDateTime todayStart = today.atStartOfDay();
-        int cap = CurrencyService.DAILY_SHOE_COIN_CAP;
+        int cap = GameRule.DAILY_COIN.get();
 
         List<Long> earnedToday = em.createQuery("SELECT SUM(cl.amount) FROM CurrencyLog cl " +
                         "WHERE cl.currencyType = :coin AND cl.amount > 0 AND cl.createdAt >= :t GROUP BY cl.user.id", Long.class)
@@ -99,7 +99,7 @@ public class AdminInsightService {
                             "WHERE cl.currencyType = :gold AND cl.source = :spend AND cl.amount = :cost " +
                             "AND cl.createdAt >= :f AND cl.createdAt < :to", Object[].class)
                     .setParameter("gold", CurrencyType.GOLD).setParameter("spend", CurrencySource.SPEND)
-                    .setParameter("cost", -ShopService.GACHA_COST)
+                    .setParameter("cost", -GameRule.GACHA_COST.get())
                     .setParameter("f", from).setParameter("to", to).getSingleResult();
             long gachaCount = ((Number) gacha[0]).longValue();
             long gachaGold = -((Number) gacha[1]).longValue();
@@ -116,7 +116,7 @@ public class AdminInsightService {
         }
 
         return new Economy(((Number) totals[0]).longValue(), ((Number) totals[1]).longValue(),
-                ((Number) totals[2]).longValue(), coinUsers, capUsers, cap, ShopService.GACHA_COST,
+                ((Number) totals[2]).longValue(), coinUsers, capUsers, cap, GameRule.GACHA_COST.get(),
                 days, holders("uc.gold"), holders("uc.shoeCoin"));
     }
 

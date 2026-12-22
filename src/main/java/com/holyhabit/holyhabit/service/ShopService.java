@@ -8,7 +8,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.List;
 import java.util.Random;
 
 @Slf4j
@@ -16,7 +15,6 @@ import java.util.Random;
 @RequiredArgsConstructor
 public class ShopService {
 
-    public static final int GACHA_COST = 1400; // 뽑기 1회 비용 (앱은 GET /shop/prices로 받아서 표시)
     private static final Random random = new Random();
 
     private final UserRepository userRepository;
@@ -37,30 +35,31 @@ public class ShopService {
             throw new RuntimeException("슬롯이 꽉 찼습니다. 슬롯을 확장해주세요.");
         }
 
-        // 골드 차감
+        // 골드 차감 (가격은 앱이 GET /shop/prices로 받아서 표시)
+        int cost = GameRule.GACHA_COST.get();
         UserCurrency currency = userCurrencyRepository
                 .findByUserIdWithLock(userId)
                 .orElseThrow(() -> new RuntimeException("재화 정보를 찾을 수 없습니다."));
 
-        if (currency.getGold() < GACHA_COST) {
+        if (currency.getGold() < cost) {
             throw new RuntimeException("골드가 부족합니다.");
         }
-        currency.spendGold(GACHA_COST);
+        currency.spendGold(cost);
 
         // 골드 소모 로그
         currencyLogRepository.save(CurrencyLog.builder()
                 .user(user)
                 .currencyType(CurrencyType.GOLD)
-                .amount(-GACHA_COST)
+                .amount(-cost)
                 .source(CurrencySource.SPEND)
                 .build());
 
-        // 기본 캐릭터 중 랜덤 1개 (중복 가능, 전직 캐릭터는 안 나옴)
-        List<GameCharacter> allCharacters = characterRepository.findAllByBaseCharacterIdIsNullOrderByIdAsc();
-        if (allCharacters.isEmpty()) {
+        // 기본 캐릭터 중 랜덤 1개, 비율은 characters.gacha_weight (중복 가능, 전직 캐릭터는 안 나옴)
+        GameCharacter picked = GameCharacter.pickRandom(
+                characterRepository.findAllByBaseCharacterIdIsNullOrderByIdAsc(), random);
+        if (picked == null) {
             throw new RuntimeException("캐릭터 데이터가 없습니다.");
         }
-        GameCharacter picked = allCharacters.get(random.nextInt(allCharacters.size()));
 
         // CharacterStat 생성
         CharacterStat newStat = CharacterStat.builder()
@@ -77,7 +76,7 @@ public class ShopService {
         characterStatRepository.save(newStat);
 
         log.info("userId={} 뽑기 결과: {} (골드 {}개 소모)",
-                userId, picked.getName(), GACHA_COST);
+                userId, picked.getName(), cost);
 
         return new ShopGachaResponse(
                 picked.getName(),

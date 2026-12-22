@@ -82,7 +82,7 @@ class BattleEngineTest {
                 assertTrue(e.getTurn() - last <= 5, "5턴 안에 스킬");
                 last = e.getTurn();
             }
-            assertTrue(s.getMonsterHp() == 0 || s.getPlayerHp() == 0 || s.getTurn() == BattleEngine.MAX_TURNS);
+            assertTrue(s.getMonsterHp() == 0 || s.getPlayerHp() == 0 || s.getTurn() == com.holyhabit.holyhabit.entity.GameRule.MAX_TURNS.get());
         }
     }
 

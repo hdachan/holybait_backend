@@ -64,20 +64,27 @@ public class CharacterStat {
     @Column(name = "growth_log", columnDefinition = "TEXT")
     private String growthLog;
 
-    public static final int MAX_LEVEL = 20; // 기본 캐릭터 (전직 캐릭터는 characters.max_level)
     private static final Random random = new Random();
 
-    // 레벨마다 필요한 경험치 (1→2, 2→3, …, 24→25). 계산기로 맞춘 값 — 경험치 = 이긴 판의 입장 코인
-    private static final int[] REQUIRED_EXP = {
+    // 레벨마다 필요한 경험치 (1→2, 2→3, …, 24→25). 계산기로 맞춘 기본값 — 경험치 = 이긴 판의 입장 코인
+    private static final int[] DEFAULT_REQUIRED_EXP = {
             22, 22, 22, 22, 36, 36, 36, 56, 55, 56, 55, 92, 92, 92, 92, 92, 92, 92, 92,
             92, 92, 92, 92, 92};
+    // 관리자 사이트 "게임 규칙"에서 바꾸면 GameRuleService 가 넣어 줌
+    private static volatile int[] requiredExpTable = DEFAULT_REQUIRED_EXP;
+
+    public static int[] defaultRequiredExp() { return DEFAULT_REQUIRED_EXP.clone(); }
+    public static int[] requiredExpTable()   { return requiredExpTable.clone(); }
+    public static void setRequiredExp(int[] table) { requiredExpTable = table.clone(); }
 
     public int getRequiredExp() {
-        return REQUIRED_EXP[Math.min(level, REQUIRED_EXP.length) - 1];
+        int[] table = requiredExpTable;
+        return table[Math.min(level, table.length) - 1];
     }
 
     public int maxLevel() {
-        return character == null || character.getMaxLevel() == null ? MAX_LEVEL : character.getMaxLevel();
+        return character == null || character.getMaxLevel() == null
+                ? GameRule.BASE_MAX_LEVEL.get() : character.getMaxLevel();
     }
 
     // 전직: 레벨·스탯·레벨업 기록은 그대로, 캐릭터만 바뀜 (스킬·최고 레벨은 새 캐릭터 것)

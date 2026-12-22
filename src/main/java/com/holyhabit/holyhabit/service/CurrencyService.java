@@ -17,7 +17,6 @@ import java.time.ZoneId;
 @RequiredArgsConstructor
 public class CurrencyService {
 
-    public static final int DAILY_SHOE_COIN_CAP = 20;
     private static final ZoneId KST = ZoneId.of("Asia/Seoul");
 
     private final UserCurrencyRepository userCurrencyRepository;
@@ -35,7 +34,7 @@ public class CurrencyService {
                 currency.getGold(),
                 currency.getShoeCoin(),
                 todayShoeCoin,
-                DAILY_SHOE_COIN_CAP
+                GameRule.DAILY_COIN.get()
         );
     }
 
@@ -52,7 +51,7 @@ public class CurrencyService {
         int totalTodayEarned = currencyLogRepository
                 .sumAmountByUserAndTypeAndPeriod(userId, CurrencyType.SHOE_COIN, from, to);
 
-        if (totalTodayEarned >= DAILY_SHOE_COIN_CAP) {
+        if (totalTodayEarned >= GameRule.DAILY_COIN.get()) {
             log.debug("userId={} 오늘 신발코인 캡 도달", userId);
             return 0;
         }
@@ -72,7 +71,7 @@ public class CurrencyService {
         }
 
         // 하루 캡 제한 적용
-        int remaining = DAILY_SHOE_COIN_CAP - totalTodayEarned;
+        int remaining = GameRule.DAILY_COIN.get() - totalTodayEarned;
         int grant = Math.min(newGrant, remaining);
         if (grant <= 0) return 0;
 

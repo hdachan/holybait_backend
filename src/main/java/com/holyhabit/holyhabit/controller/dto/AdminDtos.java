@@ -27,7 +27,7 @@ public final class AdminDtos {
 
     public record ItemOwnership(Long itemId, String type, String itemKey, String name,
                                 boolean isDefault, boolean owned, boolean equipped,
-                                String source, LocalDateTime acquiredAt) {}
+                                String source, LocalDateTime acquiredAt, int quantity) {}
 
     public record BattleInfo(Long id, String monsterName, String result, boolean rewardsClaimed,
                              LocalDateTime createdAt) {}
@@ -50,7 +50,7 @@ public final class AdminDtos {
     /** 더하기(+) / 빼기(-) 양. 0이면 그 재화는 그대로 */
     public record CurrencyRequest(Integer gold, Integer shoeCoin, String reason) {}
 
-    public record ItemGrantRequest(Long itemId, String reason) {}
+    public record ItemGrantRequest(Long itemId, String reason, Integer count) {}
 
     // ── 게임 데이터 ──
 
@@ -64,26 +64,34 @@ public final class AdminDtos {
     public record MonsterDto(Long id, Long stageId, String stageName, String name, int level, int hp,
                              int atk, int def, int expReward, int goldReward,
                              double doubleAttackChance, String imageKey, String attackEffect,
-                             Long dropCharacterId, String dropCharacterName, double dropChance) {}
+                             Long dropCharacterId, String dropCharacterName, double dropChance,
+                             Integer skillDamage, Double skillChance, String skills, int realSkillDamage) {}
 
     public record MonsterRequest(Long stageId, String name, Integer level, Integer hp, Integer atk,
                                  Integer def, Integer expReward, Integer goldReward,
                                  Double doubleAttackChance, String imageKey, String attackEffect,
-                                 Long dropCharacterId, Double dropChance) {}
+                                 Long dropCharacterId, Double dropChance,
+                                 Integer skillDamage, Double skillChance, String skills) {}
 
     public record QuestDto(Long id, String type, String title, String description, String actionType,
                            Integer targetCount, Integer rewardGold, Integer rewardExp,
-                           Integer sortOrder, Boolean isActive) {}
+                           Integer sortOrder, Boolean isActive, Integer rewardShoeCoin,
+                           String rewardItemKey, Integer rewardItemCount, String targetCode) {}
 
     public record QuestRequest(String type, String actionType, String title, String description,
                                Integer targetCount, Integer rewardGold, Integer rewardExp,
-                               Integer sortOrder, Boolean isActive) {}
+                               Integer sortOrder, Boolean isActive, Integer rewardShoeCoin,
+                               String rewardItemKey, Integer rewardItemCount, String targetCode) {}
 
     public record StageDto(Long id, String name, String description, int minLevel, int maxLevel,
-                           int shoeCoinCost, long requiredSteps, String imageKey, long monsterCount) {}
+                           int shoeCoinCost, long requiredSteps, String imageKey, long monsterCount,
+                           String code, Integer materialWin, Integer materialLose, Double pieceChance,
+                           String pieceKeys, Integer mapRows, Integer mapCols) {}
 
     public record StageRequest(String name, String description, Integer minLevel, Integer maxLevel,
-                               Integer shoeCoinCost, Long requiredSteps, String imageKey) {}
+                               Integer shoeCoinCost, Long requiredSteps, String imageKey,
+                               String code, Integer materialWin, Integer materialLose, Double pieceChance,
+                               String pieceKeys, Integer mapRows, Integer mapCols) {}
 
     public record PlanetStageDto(Long linkId, Long stageId, String stageName, int sortOrder) {}
 
@@ -95,11 +103,15 @@ public final class AdminDtos {
 
     public record PlanetStageRequest(Long stageId, Integer sortOrder) {}
 
-    public record CharacterDto(Long id, String name, String imageKey) {}
+    public record CharacterDto(Long id, String name, String imageKey, Long baseCharacterId) {}
+
+    /** 재료·조각 고르는 목록 */
+    public record MaterialDto(String itemKey, String name) {}
 
     /** 몬스터·퀘스트 칸을 고르는 목록 (드롭 캐릭터, 퀘스트 종류 등) */
     public record GameOptions(List<CharacterDto> characters, List<String> questTypes,
-                              List<String> questActionTypes, List<String> itemTypes) {}
+                              List<String> questActionTypes, List<String> itemTypes,
+                              List<MaterialDto> materials, List<String> monsterSkills) {}
 
     // ── 현황 ──
 
@@ -110,11 +122,28 @@ public final class AdminDtos {
                         long stepUsersToday, List<DailyCount> signupsLast14Days,
                         LocalDateTime serverTime) {}
 
-    // 캐릭터 정보 (보기 전용). growth = 레벨업 1번에 오르는 범위 {atkMin, atkMax, defMin, defMax, hpMin, hpMax}
+    // 캐릭터 정보. growth = 레벨업 1번에 오르는 범위 {atkMin, atkMax, defMin, defMax, hpMin, hpMax}
     public record CharacterInfoDto(Long id, String name, String description, String imageKey,
                                    int baseHp, int baseAtk, int baseDef, double doubleAttackChance,
                                    int[] growth, Boolean isStarter, long ownerCount, long statCount,
-                                   List<String> droppedBy) {}
+                                   List<String> droppedBy, Long baseCharacterId, String baseCharacterName,
+                                   String pieceKey, Integer skillDamage, Integer maxLevel,
+                                   Integer gachaWeight, boolean isHidden) {}
+
+    public record CharacterRequest(String name, String description, String imageKey, Integer baseHp,
+                                   Integer baseAtk, Integer baseDef, Double doubleAttackChance,
+                                   Long baseCharacterId, String pieceKey, Integer skillDamage, Integer maxLevel,
+                                   Integer gachaWeight, Boolean isHidden) {}
+
+    // ══════════ 게임 규칙 (2026-12-21) ══════════
+
+    public record GameRuleDto(String key, String group, String label, String help,
+                              int value, int defaultValue, int min, int max) {}
+
+    /** requiredExp = 레벨마다 필요한 경험치 "22,22,…" (1→2레벨부터) */
+    public record GameRules(List<GameRuleDto> rules, String requiredExp, String defaultRequiredExp) {}
+
+    public record GameRulesRequest(Map<String, Integer> values, String requiredExp) {}
 
     // ══════════ 통계 (2026-12-05) ══════════
 

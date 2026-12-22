@@ -20,10 +20,6 @@ import java.util.Random;
 @RequiredArgsConstructor
 public class EvolutionService {
 
-    public static final int MIN_LEVEL = 5;
-    public static final int FIRST_COST = 8;      // 첫 전직 (조각은 1번 행성 퀘스트로 받음)
-    public static final int NEXT_COST = 30;      // 그다음 전직부터
-    public static final int EXCHANGE_COST = 10;  // 흔한 재료 10개 = 조각 1개
     private static final Random random = new Random();
 
     private final CharacterRepository characterRepository;
@@ -33,7 +29,8 @@ public class EvolutionService {
     private final ItemService itemService;
 
     static int cost(User user) {
-        return user.getFirstEvolvedAt() == null ? FIRST_COST : NEXT_COST;
+        return user.getFirstEvolvedAt() == null
+                ? GameRule.EVOLVE_FIRST_COST.get() : GameRule.EVOLVE_NEXT_COST.get();
     }
 
     // 전직 창에 보여 줄 것
@@ -44,6 +41,7 @@ public class EvolutionService {
         CharacterStat stat = myCharacter(userId, statId);
         List<EvolutionResponse.Option> options = characterRepository
                 .findAllByBaseCharacterIdOrderByIdAsc(stat.getCharacter().getId()).stream()
+                .filter(c -> !c.hidden())
                 .map(c -> {
                     Item piece = pieceOf(c);
                     return new EvolutionResponse.Option(c.getId(), c.getName(), c.getDescription(), c.getImageKey(),
@@ -52,8 +50,8 @@ public class EvolutionService {
                 }).toList();
         int common = itemRepository.findByItemKey(Item.KEY_COMMON_MATERIAL)
                 .map(i -> itemService.quantityOf(userId, i)).orElse(0);
-        return new EvolutionResponse(MIN_LEVEL, cost(user), user.getFirstEvolvedAt() != null,
-                common, EXCHANGE_COST, options);
+        return new EvolutionResponse(GameRule.EVOLVE_LEVEL.get(), cost(user), user.getFirstEvolvedAt() != null,
+                common, GameRule.EXCHANGE_COST.get(), options);
     }
 
     @Transactional
@@ -63,10 +61,10 @@ public class EvolutionService {
                 .orElseThrow(() -> new RuntimeException("유저를 찾을 수 없습니다."));
         CharacterStat stat = myCharacter(userId, statId);
         GameCharacter next = characterRepository.findById(characterId)
-                .filter(c -> stat.getCharacter().getId().equals(c.getBaseCharacterId()))
+                .filter(c -> stat.getCharacter().getId().equals(c.getBaseCharacterId()) && !c.hidden())
                 .orElseThrow(() -> new RuntimeException("이 캐릭터가 할 수 없는 전직이에요."));
-        if (stat.getLevel() < MIN_LEVEL) {
-            throw new RuntimeException(MIN_LEVEL + "레벨부터 전직할 수 있어요.");
+        if (stat.getLevel() < GameRule.EVOLVE_LEVEL.get()) {
+            throw new RuntimeException(GameRule.EVOLVE_LEVEL.get() + "레벨부터 전직할 수 있어요.");
         }
         int cost = cost(user);
         itemService.spendMaterial(userId, pieceOf(next), cost); // 모자라면 여기서 멈춤
@@ -93,7 +91,7 @@ public class EvolutionService {
                 .orElseThrow(() -> new RuntimeException("바꿀 수 없는 재료예요."));
         Item common = itemRepository.findByItemKey(Item.KEY_COMMON_MATERIAL)
                 .orElseThrow(() -> new RuntimeException("흔한 재료가 없습니다."));
-        itemService.spendMaterial(userId, common, EXCHANGE_COST * count);
+        itemService.spendMaterial(userId, common, GameRule.EXCHANGE_COST.get() * count);
         itemService.addMaterial(userId, piece.getItemKey(), count, "EXCHANGE");
     }
 

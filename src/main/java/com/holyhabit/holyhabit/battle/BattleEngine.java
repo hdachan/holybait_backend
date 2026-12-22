@@ -6,6 +6,8 @@ import com.holyhabit.holyhabit.battle.BattleState.Event;
 import com.holyhabit.holyhabit.battle.BattleState.EventType;
 import com.holyhabit.holyhabit.battle.BattleState.Status;
 
+import com.holyhabit.holyhabit.entity.GameRule;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.random.RandomGenerator;
@@ -19,13 +21,7 @@ import java.util.random.RandomGenerator;
 // 내 공격은 멀수록 약함: 앞줄은 공격력 그대로, 뒷줄은 몬스터 방어력만큼 깎임
 public class BattleEngine {
 
-    public static final int MAX_TURNS = 50;      // 넘기면 패배
-    public static final int HEAL = 30;
-    public static final int PLAYER_SKILL_DAMAGE = 45; // 기본 캐릭터 (전직 캐릭터는 characters.skill_damage)
-    private static final int MAX_CALM = 4;       // 스킬 없이 4턴이 지나면 다음 턴은 꼭 스킬
-
-    // 카드 비율 (회복은 다쳤을 때만)
-    private static final double W_MOVE = 50, W_ATTACK = 22, W_SHIELD = 14, W_HEAL = 14;
+    // 카드 비율·회복량·최대 턴 같은 숫자는 GameRule (관리자 사이트 "게임 규칙")
 
     // {줄 변화, 칸 변화}, 나올 비율 (앞으로 가는 쪽이 잘 나옴)
     private static final int[][] DIRS = {
@@ -68,7 +64,7 @@ public class BattleEngine {
                 events.add(event(s, EventType.SHIELD, 0));
             }
             case HEAL -> {
-                int healed = Math.min(HEAL, s.getPlayerMaxHp() - s.getPlayerHp());
+                int healed = Math.min(GameRule.HEAL_AMOUNT.get(), s.getPlayerMaxHp() - s.getPlayerHp());
                 s.setPlayerHp(s.getPlayerHp() + healed);
                 events.add(event(s, EventType.HEAL, healed));
             }
@@ -88,14 +84,14 @@ public class BattleEngine {
     private void advance(BattleState s, List<Event> events) {
         clearRoulette(s);
         while (true) {
-            if (s.getTurn() >= MAX_TURNS) {
+            if (s.getTurn() >= GameRule.MAX_TURNS.get()) {
                 s.setStatus(Status.LOSE);
                 return;
             }
             s.setTurn(s.getTurn() + 1);
 
             boolean skillTurn = s.getTurn() > 1
-                    && (s.getCalm() >= MAX_CALM || random.nextDouble() < s.getSkillChance());
+                    && (s.getCalm() >= GameRule.SKILL_WITHIN.get() - 1 || random.nextDouble() < s.getSkillChance());
             s.setCalm(skillTurn ? 0 : s.getCalm() + 1);
 
             if (!skillTurn) {
@@ -146,7 +142,8 @@ public class BattleEngine {
 
     // 똑같은 카드가 겹쳐 나올 수 있음
     private List<Card> deal(BattleState s) {
-        double[] weights = {W_MOVE, W_ATTACK, W_SHIELD, s.getPlayerHp() < s.getPlayerMaxHp() ? W_HEAL : 0};
+        double[] weights = {GameRule.CARD_MOVE.get(), GameRule.CARD_ATTACK.get(), GameRule.CARD_SHIELD.get(),
+                s.getPlayerHp() < s.getPlayerMaxHp() ? GameRule.CARD_HEAL.get() : 0};
         List<Card> cards = new ArrayList<>();
         while (cards.size() < 3) {
             switch (weighted(weights)) {

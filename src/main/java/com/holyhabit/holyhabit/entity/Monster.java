@@ -82,7 +82,8 @@ public class Monster {
     public void adminUpdate(Stage stage, String name, int level, int hp, int atk, int def,
                             int expReward, int goldReward, double doubleAttackChance,
                             String imageKey, String attackEffect,
-                            GameCharacter dropCharacter, double dropChance) {
+                            GameCharacter dropCharacter, double dropChance,
+                            Integer skillDamage, Double skillChance, String skills) {
         this.stage = stage;
         this.name = name;
         this.level = level;
@@ -96,5 +97,8 @@ public class Monster {
         this.attackEffect = attackEffect;
         this.dropCharacter = dropCharacter;
         this.dropChance = dropChance;
+        this.skillDamage = skillDamage;
+        this.skillChance = skillChance;
+        this.skills = skills;
     }
 }
