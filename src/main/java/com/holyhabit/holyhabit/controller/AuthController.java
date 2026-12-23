@@ -29,7 +29,8 @@ public class AuthController {
         LoginResponse response = authService.loginWithGoogle(
                 request.getIdToken(),
                 request.getDeviceInfo(),
-                httpRequest.getRemoteAddr()
+                httpRequest.getRemoteAddr(),
+                Boolean.TRUE.equals(request.getRestore())
         );
         return ResponseEntity.ok(response);
     }

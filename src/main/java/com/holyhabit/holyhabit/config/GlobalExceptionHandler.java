@@ -26,7 +26,8 @@ public class GlobalExceptionHandler {
             "401_003", Map.entry(HttpStatus.UNAUTHORIZED, "세션이 만료됐습니다. 다시 로그인해주세요."),
             "401_004", Map.entry(HttpStatus.UNAUTHORIZED, "비정상적인 접근이 감지됐습니다. 다시 로그인해주세요."),
             "403_001", Map.entry(HttpStatus.FORBIDDEN, "정지된 계정입니다. 고객센터에 문의해주세요."),
-            "403_002", Map.entry(HttpStatus.FORBIDDEN, "탈퇴한 계정입니다.")
+            "403_002", Map.entry(HttpStatus.FORBIDDEN, "탈퇴한 계정입니다."),
+            "403_003", Map.entry(HttpStatus.FORBIDDEN, "탈퇴 신청한 계정이에요. 30일 안에는 복구할 수 있어요.")
     );
 
     @ExceptionHandler(RuntimeException.class)

@@ -99,6 +99,25 @@ public class User {
         this.deletedAt = LocalDateTime.now();
     }
 
+    // 탈퇴 신청 뒤 30일 동안은 데이터를 그대로 둠 (그 안에 다시 로그인하면 복구)
+    public static final int WITHDRAW_KEEP_DAYS = 30;
+
+    // 30일이 지나 데이터까지 지운 계정인지 (구글 ID가 deleted-번호로 바뀜)
+    public boolean isAnonymized() {
+        return providerId != null && providerId.startsWith("deleted-");
+    }
+
+    // 탈퇴 신청만 하고 아직 30일이 안 지난 계정
+    public boolean isWithdrawPending() {
+        return status == UserStatus.DELETED && !isAnonymized();
+    }
+
+    // 30일 대기 중인 계정 되살리기
+    public void restoreWithdrawal() {
+        this.status = UserStatus.ACTIVE;
+        this.deletedAt = null;
+    }
+
     // 탈퇴 — 개인정보를 지우고 번호만 남김 (컬럼이 NOT NULL이라 빈 값 대신 표시용 값)
     // providerId를 바꾸므로 같은 구글 계정으로 다시 로그인하면 새 계정으로 가입됨
     public void anonymize() {

@@ -23,9 +23,18 @@ public class AdminUserController {
     // GET /admin/users?q=닉네임·이메일·번호&page=0&size=50
     @GetMapping
     public ResponseEntity<UserPage> search(@RequestParam(defaultValue = "") String q,
+                                           @RequestParam(defaultValue = "REAL") String kind,
                                            @RequestParam(defaultValue = "0") int page,
                                            @RequestParam(defaultValue = "50") int size) {
-        return ResponseEntity.ok(adminUserService.search(q, page, size));
+        return ResponseEntity.ok(adminUserService.search(q, kind, page, size));
+    }
+
+    // POST /admin/users/{id}/restore  {"reason":"..."}  탈퇴 30일 대기 계정 복구
+    @PostMapping("/{id}/restore")
+    public ResponseEntity<UserDetail> restore(@AuthenticationPrincipal CustomUserDetails admin,
+                                              @PathVariable Long id, @RequestBody StatusRequest body,
+                                              HttpServletRequest request) {
+        return ResponseEntity.ok(adminUserService.restoreWithdrawal(admin.getUserId(), id, body.reason(), request.getRemoteAddr()));
     }
 
     @GetMapping("/{id}")

@@ -15,10 +15,15 @@ public final class AdminDtos {
 
     // ── 유저 ──
 
+    // kind: REAL(실제 유저 = 정상·정지) / PENDING(탈퇴 신청 30일 대기) / DONE(탈퇴 끝, 데이터 삭제됨)
+    // deleteDueAt: 30일 대기면 데이터가 지워지는 날 (그 외 null)
     public record UserRow(Long id, String nickname, String email, String status,
-                          LocalDateTime createdAt, LocalDateTime lastLoginAt, Long totalSteps) {}
+                          LocalDateTime createdAt, LocalDateTime lastLoginAt, Long totalSteps,
+                          String kind, LocalDateTime deletedAt, LocalDateTime deleteDueAt) {}
 
-    public record UserPage(List<UserRow> users, long total, int page, int size) {}
+    // total = 지금 고른 구분(kind)의 검색 결과 수, 아래 셋은 검색어만 적용한 구분별 수
+    public record UserPage(List<UserRow> users, long total, int page, int size,
+                           long realCount, long pendingCount, long doneCount) {}
 
     public record CurrencyInfo(int gold, int shoeCoin) {}
 

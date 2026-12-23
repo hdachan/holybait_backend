@@ -3,6 +3,7 @@ package com.holyhabit.holyhabit.service;
 import com.holyhabit.holyhabit.controller.dto.LoginResponse;
 import com.holyhabit.holyhabit.entity.*;
 import com.holyhabit.holyhabit.repository.LoginHistoryRepository;
+import com.holyhabit.holyhabit.repository.RefreshTokenRepository;
 import com.holyhabit.holyhabit.repository.UserRepository;
 import com.holyhabit.holyhabit.security.JwtProvider;
 import lombok.RequiredArgsConstructor;
@@ -21,11 +22,11 @@ public class AuthService {
     private final LoginHistoryRepository loginHistoryRepository;
     private final OAuthService oAuthService;
     private final TokenService tokenService;
-    private final UserDeletionService userDeletionService;
+    private final RefreshTokenRepository refreshTokenRepository;
     private final JwtProvider jwtProvider;
 
     @Transactional
-    public LoginResponse loginWithGoogle(String idToken, String deviceInfo, String ipAddress) {
+    public LoginResponse loginWithGoogle(String idToken, String deviceInfo, String ipAddress, boolean restore) {
 
         OAuthService.GoogleUserInfo googleUser = oAuthService.verifyGoogleToken(idToken);
 
@@ -34,6 +35,12 @@ public class AuthService {
                 .orElseGet(() -> registerUser(googleUser));
 
         if (user.getStatus() == UserStatus.BANNED)  throw new RuntimeException("403_001");
+        if (user.isWithdrawPending()) {
+            // 탈퇴 신청 30일 안: 앱이 "복구할까요?"를 물어본 뒤 restore=true 로 다시 보냄
+            if (!restore) throw new RuntimeException("403_003");
+            user.restoreWithdrawal();
+            log.info("[탈퇴 복구] userId={}", user.getId());
+        }
         if (user.getStatus() == UserStatus.DELETED) throw new RuntimeException("403_002");
 
         user.updateLastLogin();
@@ -51,7 +58,7 @@ public class AuthService {
 
     // 지금 노션에 공개한 이용약관·개인정보 처리방침 버전
     // 노션 문서를 새 버전으로 바꾸면 여기도 같이 바꾸고 서버 배포
-    static final String TERMS_VERSION = "v1.1";
+    static final String TERMS_VERSION = "v1.2";
 
     // 동의 완료 처리
     @Transactional
@@ -70,10 +77,15 @@ public class AuthService {
         user.updateMarketingAgreed(marketingAgreed);
     }
 
+    // 탈퇴 신청: 바로 지우지 않고 30일 대기 (그 안에 다시 로그인하면 복구)
+    // 30일이 지나면 WithdrawalCleanupScheduler 가 데이터를 지우고 개인정보를 지움
     @Transactional
     public void withdraw(Long userId) {
-        // 데이터 즉시 삭제 + 개인정보 지우기 (토큰도 함께 삭제됨)
-        userDeletionService.deleteUserData(userId);
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new RuntimeException("유저 없음"));
+        user.softDelete();
+        refreshTokenRepository.revokeAllByUserId(userId);
+        log.info("[탈퇴 신청] userId={} — {}일 뒤 삭제", userId, User.WITHDRAW_KEEP_DAYS);
     }
 
     @Transactional

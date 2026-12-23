@@ -4,10 +4,12 @@ import com.holyhabit.holyhabit.controller.dto.AdminDtos.*;
 import com.holyhabit.holyhabit.entity.*;
 import com.holyhabit.holyhabit.repository.*;
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.TypedQuery;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.*;
 
 /**
@@ -35,36 +37,81 @@ public class AdminUserService {
 
     // ── 목록·검색 ──
 
+    private static final String REAL = "u.status <> :deleted";
+    private static final String PENDING = "u.status = :deleted AND u.providerId NOT LIKE 'deleted-%'";
+    private static final String DONE = "u.status = :deleted AND u.providerId LIKE 'deleted-%'";
+
+    // kind: REAL(실제 유저, 기본) / PENDING(30일 대기) / DONE(탈퇴 끝) / ALL
     @Transactional(readOnly = true)
-    public UserPage search(String query, int page, int size) {
+    public UserPage search(String query, String kind, int page, int size) {
         int s = Math.max(1, Math.min(size, PAGE_SIZE_MAX));
         int p = Math.max(0, page);
         String q = query == null ? "" : query.trim().toLowerCase();
 
-        String where = "";
+        String text = "";
         Long idQuery = null;
         if (!q.isEmpty()) {
-            where = " WHERE LOWER(u.nickname) LIKE :like OR LOWER(u.email) LIKE :like OR u.uuid = :raw";
+            text = "LOWER(u.nickname) LIKE :like OR LOWER(u.email) LIKE :like OR u.uuid = :raw";
             if (q.matches("\\d{1,18}")) {
                 idQuery = Long.parseLong(q);
-                where += " OR u.id = :id";
+                text += " OR u.id = :id";
             }
         }
+        String k = kind == null ? "REAL" : kind.trim().toUpperCase();
+        String kindWhere = switch (k) {
+            case "PENDING" -> PENDING;
+            case "DONE" -> DONE;
+            case "ALL" -> null;
+            default -> REAL;
+        };
 
-        var listQuery = em.createQuery("SELECT u FROM User u" + where + " ORDER BY u.id DESC", User.class);
-        var countQuery = em.createQuery("SELECT COUNT(u) FROM User u" + where, Long.class);
+        var listQuery = em.createQuery("SELECT u FROM User u" + where(text, kindWhere) + " ORDER BY u.id DESC", User.class);
+        List<UserRow> rows = bind(listQuery, q, query, idQuery, kindWhere != null)
+                .setFirstResult(p * s).setMaxResults(s).getResultList()
+                .stream().map(AdminUserService::row).toList();
+        long total = count(text, kindWhere, q, query, idQuery);
+        return new UserPage(rows, total, p, s,
+                count(text, REAL, q, query, idQuery),
+                count(text, PENDING, q, query, idQuery),
+                count(text, DONE, q, query, idQuery));
+    }
+
+    private static String where(String text, String kindWhere) {
+        if (text.isEmpty() && kindWhere == null) return "";
+        if (text.isEmpty()) return " WHERE " + kindWhere;
+        if (kindWhere == null) return " WHERE (" + text + ")";
+        return " WHERE (" + text + ") AND " + kindWhere;
+    }
+
+    private long count(String text, String kindWhere, String q, String raw, Long idQuery) {
+        var cq = em.createQuery("SELECT COUNT(u) FROM User u" + where(text, kindWhere), Long.class);
+        return bind(cq, q, raw, idQuery, kindWhere != null).getSingleResult();
+    }
+
+    private static <T> TypedQuery<T> bind(TypedQuery<T> tq, String q, String raw, Long idQuery, boolean usesStatus) {
         if (!q.isEmpty()) {
             String like = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
-            listQuery.setParameter("like", like).setParameter("raw", query.trim());
-            countQuery.setParameter("like", like).setParameter("raw", query.trim());
-            if (idQuery != null) {
-                listQuery.setParameter("id", idQuery);
-                countQuery.setParameter("id", idQuery);
-            }
+            tq.setParameter("like", like).setParameter("raw", raw.trim());
+            if (idQuery != null) tq.setParameter("id", idQuery);
         }
-        List<UserRow> rows = listQuery.setFirstResult(p * s).setMaxResults(s).getResultList()
-                .stream().map(AdminUserService::row).toList();
-        return new UserPage(rows, countQuery.getSingleResult(), p, s);
+        if (usesStatus) tq.setParameter("deleted", UserStatus.DELETED);
+        return tq;
+    }
+
+    // ── 탈퇴 30일 대기 계정 복구 ──
+
+    @Transactional
+    public UserDetail restoreWithdrawal(Long adminUserId, Long userId, String reason, String ip) {
+        User u = findUser(userId);
+        String why = AdminSupport.text(reason, "사유", 200, true);
+        if (!u.isWithdrawPending()) {
+            throw new IllegalArgumentException(u.isAnonymized()
+                    ? "30일이 지나 데이터가 이미 지워진 계정이라 복구할 수 없어요."
+                    : "탈퇴 대기 중인 계정이 아니에요.");
+        }
+        u.restoreWithdrawal();
+        adminLogService.record(adminUserId, "USER_RESTORE", "user#" + userId, "탈퇴 취소(복구) / 사유: " + why, ip);
+        return detail(userId);
     }
 
     // ── 상세 ──
@@ -269,7 +316,10 @@ public class AdminUserService {
     }
 
     private static UserRow row(User u) {
+        String kind = u.isWithdrawPending() ? "PENDING" : u.isAnonymized() ? "DONE" : "REAL";
+        LocalDateTime due = u.isWithdrawPending() && u.getDeletedAt() != null
+                ? u.getDeletedAt().plusDays(User.WITHDRAW_KEEP_DAYS) : null;
         return new UserRow(u.getId(), u.getNickname(), u.getEmail(), u.getStatus().name(),
-                u.getCreatedAt(), u.getLastLoginAt(), u.getTotalSteps());
+                u.getCreatedAt(), u.getLastLoginAt(), u.getTotalSteps(), kind, u.getDeletedAt(), due);
     }
 }
