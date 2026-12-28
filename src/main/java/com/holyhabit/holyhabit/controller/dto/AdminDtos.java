@@ -70,7 +70,8 @@ public final class AdminDtos {
                              int atk, int def, int expReward, int goldReward,
                              double doubleAttackChance, String imageKey, String attackEffect,
                              Long dropCharacterId, String dropCharacterName, double dropChance,
-                             Integer skillDamage, Double skillChance, String skills, int realSkillDamage) {}
+                             Integer skillDamage, Double skillChance, String skills, int realSkillDamage,
+                             List<SkillDto> ownSkills, int mapSize) {} // ownSkills = 이 몬스터 전용 스킬 (비어 있으면 기본 스킬)
 
     public record MonsterRequest(Long stageId, String name, Integer level, Integer hp, Integer atk,
                                  Integer def, Integer expReward, Integer goldReward,
@@ -114,9 +115,24 @@ public final class AdminDtos {
     public record MaterialDto(String itemKey, String name) {}
 
     /** 몬스터·퀘스트 칸을 고르는 목록 (드롭 캐릭터, 퀘스트 종류 등) */
+    // ── 몬스터 스킬 ──
+    public record SkillDto(Long id, Long monsterId, String code, String name, String kind, String anchor,
+                           java.util.List<int[]> cells, Integer gridSize, double weight, int sortOrder, boolean hidden,
+                           java.util.List<Double> rowWeights,
+                           String effect, Integer effectTurns, Integer effectPower, Integer zoneTurns) {}
+
+    public record SkillRequest(String name, String kind, String anchor, java.util.List<java.util.List<Integer>> cells,
+                               Integer gridSize, Double weight, Integer sortOrder, Boolean hidden,
+                               java.util.List<Double> rowWeights,
+                               String effect, Integer effectTurns, Integer effectPower, Integer zoneTurns) {}
+
+    public record SkillImportRequest(java.util.List<Long> skillIds) {}
+
+    public record MapSizeRequest(Integer size) {}
+
     public record GameOptions(List<CharacterDto> characters, List<String> questTypes,
                               List<String> questActionTypes, List<String> itemTypes,
-                              List<MaterialDto> materials, List<String> monsterSkills) {}
+                              List<MaterialDto> materials, List<SkillDto> monsterSkills) {}
 
     // ── 현황 ──
 

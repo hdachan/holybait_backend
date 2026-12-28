@@ -4,7 +4,6 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.holyhabit.holyhabit.battle.BattleEngine;
 import com.holyhabit.holyhabit.battle.BattleState;
-import com.holyhabit.holyhabit.battle.MonsterSkill;
 import com.holyhabit.holyhabit.controller.dto.AdventureConfirmResponse;
 import com.holyhabit.holyhabit.controller.dto.BattleResponse;
 import com.holyhabit.holyhabit.controller.dto.CharacterStatResponse;
@@ -41,6 +40,7 @@ public class AdventureService {
     private final ItemService itemService;
     private final StageProgressService stageProgressService;
     private final EvolutionService evolutionService;
+    private final BattleSkillService battleSkillService;
     private final ObjectMapper objectMapper;
 
     // 배틀 규칙 계산. SecureRandom = 다음에 나올 카드를 짐작할 수 없음
@@ -296,7 +296,7 @@ public class AdventureService {
         state.setMonsterDef(monster.getDef());
         state.setSkillDamage(monster.battleSkillDamage());
         state.setSkillChance(monster.battleSkillChance());
-        state.setSkills(MonsterSkill.parse(monster.getSkills()));
+        state.setSkillDefs(battleSkillService.forMonster(monster.getId(), monster.getSkills(), state.getRows()));
         List<BattleState.Event> events = battleEngine.start(state);
 
         Battle battle = Battle.builder()

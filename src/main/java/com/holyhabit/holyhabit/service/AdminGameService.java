@@ -1,6 +1,5 @@
 package com.holyhabit.holyhabit.service;
 
-import com.holyhabit.holyhabit.battle.MonsterSkill;
 import com.holyhabit.holyhabit.controller.dto.AdminDtos.*;
 import com.holyhabit.holyhabit.entity.*;
 import com.holyhabit.holyhabit.repository.*;
@@ -26,7 +25,8 @@ public class AdminGameService {
     public static final List<String> QUEST_TYPES = List.of("tutorial", "daily", "weekly", "achievement");
     public static final List<String> QUEST_ACTIONS = List.of(
             "create_routine", "log_workout", "battle_win", "check_character", "level_up", "total_steps",
-            QuestService.ACTION_STAGE_CLEAR);
+            QuestService.ACTION_STAGE_CLEAR, QuestService.ACTION_WORKOUT_DAYS, QuestService.ACTION_WORKOUT_EXERCISES,
+            QuestService.ACTION_WORKOUT_PARTS, QuestService.ACTION_WORKOUT_PARTS_DAYS, QuestService.ACTION_WORKOUT_STREAK);
     public static final List<String> ITEM_TYPES = List.of(Item.TYPE_EFFECT, Item.TYPE_MATERIAL);
 
     private final EntityManager em;
@@ -38,6 +38,7 @@ public class AdminGameService {
     private final PlanetStageRepository planetStageRepository;
     private final CharacterRepository characterRepository;
     private final AdminLogService adminLogService;
+    private final BattleSkillService battleSkillService;
 
     // AdventureService 와 같은 설정 (신규 유저 시작 캐릭터)
     @org.springframework.beans.factory.annotation.Value("${game.starter-character-id:16}")
@@ -54,7 +55,7 @@ public class AdminGameService {
                 .setParameter("t", Item.TYPE_MATERIAL).getResultList().stream()
                 .map(i -> new MaterialDto(i.getItemKey(), i.getName())).toList();
         return new GameOptions(characters, QUEST_TYPES, QUEST_ACTIONS, ITEM_TYPES, materials,
-                Arrays.stream(MonsterSkill.values()).map(Enum::name).toList());
+                battleSkillService.list());
     }
 
     // ══════════ 캐릭터 ══════════
@@ -254,9 +255,11 @@ public class AdminGameService {
 
     @Transactional(readOnly = true)
     public List<MonsterDto> monsters() {
-        return em.createQuery("SELECT m FROM Monster m JOIN FETCH m.stage LEFT JOIN FETCH m.dropCharacter " +
+        List<Monster> list = em.createQuery("SELECT m FROM Monster m JOIN FETCH m.stage LEFT JOIN FETCH m.dropCharacter " +
                         "ORDER BY m.stage.id, m.level, m.id", Monster.class)
-                .getResultList().stream().map(AdminGameService::monsterDto).toList();
+                .getResultList();
+        Map<Long, List<SkillDto>> own = battleSkillService.ownByMonster();
+        return list.stream().map(m -> monsterDto(m, own.getOrDefault(m.getId(), List.of()))).toList();
     }
 
     @Transactional
@@ -271,7 +274,7 @@ public class AdminGameService {
                 .build());
         adminLogService.record(adminId, "MONSTER_CREATE", "monster#" + m.getId(),
                 m.getName() + " → 구역 " + v.stage.getName() + ", Lv" + v.level, ip);
-        return monsterDto(m);
+        return monsterDto(m, battleSkillService.listForMonster(m.getId()));
     }
 
     @Transactional
@@ -295,7 +298,7 @@ public class AdminGameService {
                 v.imageKey, v.attackEffect, v.dropCharacter, v.dropChance,
                 v.skillDamage, v.skillChance, v.skills);
         adminLogService.record(adminId, "MONSTER_UPDATE", "monster#" + id + " " + m.getName(), diff.toString(), ip);
-        return monsterDto(m);
+        return monsterDto(m, battleSkillService.listForMonster(m.getId()));
     }
 
     private record MonsterValues(Stage stage, String name, int level, int hp, int atk, int def, int exp,
@@ -334,27 +337,52 @@ public class AdminGameService {
                 monsterSkills(r.skills()));
     }
 
-    // "FLIP,CORNERS" → 아는 스킬만. 비었거나 전부 고르면 null (= 전부)
-    private static String monsterSkills(String text) {
-        String t = AdminSupport.text(text, "스킬", 200, false);
-        if (t == null) return null;
-        for (String name : t.split(",")) {
-            if (Arrays.stream(MonsterSkill.values()).noneMatch(k -> k.name().equals(name.trim()))) {
-                throw new IllegalArgumentException("모르는 스킬이에요: " + name);
-            }
-        }
-        List<MonsterSkill> list = MonsterSkill.parse(t);
-        return list.size() == MonsterSkill.values().length ? null
-                : list.stream().map(Enum::name).collect(Collectors.joining(","));
+    // "스킬번호:비율,..." 검사 (BattleSkillService). 비우면 null = 숨기지 않은 스킬 전부, 각 스킬 기본 비율
+    private String monsterSkills(String text) {
+        return battleSkillService.normalizeMonsterSkills(text);
     }
 
-    private static MonsterDto monsterDto(Monster m) {
+    private static MonsterDto monsterDto(Monster m, List<SkillDto> ownSkills) {
         GameCharacter d = m.getDropCharacter();
         return new MonsterDto(m.getId(), m.getStage().getId(), m.getStage().getName(), m.getName(),
                 m.getLevel(), m.getHp(), m.getAtk(), m.getDef(), m.getExpReward(), m.getGoldReward(),
                 m.getDoubleAttackChance(), m.getImageKey(), m.getAttackEffect(),
                 d == null ? null : d.getId(), d == null ? null : d.getName(), m.getDropChance(),
-                m.getSkillDamage(), m.getSkillChance(), m.getSkills(), m.battleSkillDamage());
+                m.getSkillDamage(), m.getSkillChance(), m.getSkills(), m.battleSkillDamage(), ownSkills,
+                BattleSkillService.mapSize(m.getStage()));
+    }
+
+    // 몬스터 화면에서 맵 크기 바꾸기 = 그 몬스터의 스테이지 맵 크기 (같은 스테이지 몬스터 모두)
+    @Transactional
+    public MonsterDto changeMonsterMapSize(Long adminId, Long monsterId, Integer size, String ip) {
+        Monster m = monsterRepository.findById(monsterId).orElseThrow(() -> new IllegalArgumentException("몬스터를 찾을 수 없어요."));
+        int n = AdminSupport.number(size, "맵 크기", 3, 5);
+        Stage stage = m.getStage();
+        int before = BattleSkillService.mapSize(stage);
+        if (before == n) throw new IllegalArgumentException("바뀐 내용이 없어요.");
+        stage.changeMapSize(n);
+        adminLogService.record(adminId, "STAGE_MAP_SIZE", "stage#" + stage.getId() + " " + stage.getName(),
+                "맵 " + before + "×" + before + " → " + n + "×" + n + " (몬스터 화면에서)", ip);
+        return monsterDto(m, battleSkillService.listForMonster(m.getId()));
+    }
+
+    // 몬스터 전용 스킬: 지금 쓰는 기본 스킬을 복사해서 시작
+    @Transactional
+    public List<SkillDto> copySkillsToMonster(Long adminId, Long monsterId, String ip) {
+        Monster m = monsterRepository.findById(monsterId).orElseThrow(() -> new IllegalArgumentException("몬스터를 찾을 수 없어요."));
+        return battleSkillService.copyDefaultsToMonster(adminId, monsterId, m.getSkills(), BattleSkillService.mapSize(m.getStage()), ip);
+    }
+
+    @Transactional
+    public List<SkillDto> importSkillsToMonster(Long adminId, Long monsterId, List<Long> skillIds, String ip) {
+        Monster m = monsterRepository.findById(monsterId).orElseThrow(() -> new IllegalArgumentException("몬스터를 찾을 수 없어요."));
+        return battleSkillService.importToMonster(adminId, monsterId, skillIds, BattleSkillService.mapSize(m.getStage()), ip);
+    }
+
+    @Transactional
+    public SkillDto createMonsterSkill(Long adminId, Long monsterId, SkillRequest r, String ip) {
+        Monster m = monsterRepository.findById(monsterId).orElseThrow(() -> new IllegalArgumentException("몬스터를 찾을 수 없어요."));
+        return battleSkillService.create(adminId, monsterId, r, BattleSkillService.mapSize(m.getStage()), ip);
     }
 
     // ══════════ 퀘스트 ══════════

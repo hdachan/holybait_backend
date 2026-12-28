@@ -92,7 +92,7 @@ class BattleEngineTest {
         BattleState s = state(1, 5, 1000, 100000, 9, 30, 0);
         engine.start(s);
         s.setCards(List.of(new Card(CardType.SHIELD, null, null)));
-        s.setAction(MonsterSkill.CROSS_PLAYER);
+        s.setAction("AREA");
         s.setDangerCells(new ArrayList<>(List.of(new int[]{s.getRow(), s.getCol()})));
         s.setSkillChance(0);
         List<Event> events = engine.pick(s, 0);

@@ -81,4 +81,10 @@ public class Stage {
         this.mapRows = mapRows;
         this.mapCols = mapCols;
     }
+
+    // 관리자: 맵 크기만 바꾸기 (몬스터 화면에서)
+    public void changeMapSize(int size) {
+        this.mapRows = size;
+        this.mapCols = size;
+    }
 }

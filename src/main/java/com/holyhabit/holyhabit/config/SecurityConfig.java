@@ -5,7 +5,9 @@ import com.holyhabit.holyhabit.repository.UserRepository;
 import com.holyhabit.holyhabit.security.AdminChecker;
 import com.holyhabit.holyhabit.security.JwtFilter;
 import com.holyhabit.holyhabit.security.MaintenanceFilter;
+import com.holyhabit.holyhabit.security.RateLimitFilter;
 import com.holyhabit.holyhabit.service.AppSettingService;
+import com.holyhabit.holyhabit.service.RateLimitService;
 import com.holyhabit.holyhabit.security.JwtProvider;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
@@ -26,6 +28,7 @@ public class SecurityConfig {
     private final ObjectMapper objectMapper;
     private final AdminChecker adminChecker;
     private final AppSettingService appSettingService;
+    private final RateLimitService rateLimitService;
 
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
@@ -53,6 +56,11 @@ public class SecurityConfig {
                 .addFilterAfter(
                         new MaintenanceFilter(appSettingService, objectMapper),
                         JwtFilter.class
+                )
+                // 요청 횟수 제한: 누가 보냈는지(토큰) 안 다음에 (2026-12-24)
+                .addFilterAfter(
+                        new RateLimitFilter(rateLimitService, objectMapper),
+                        MaintenanceFilter.class
                 );
 
         return http.build();

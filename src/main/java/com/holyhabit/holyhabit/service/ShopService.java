@@ -26,7 +26,8 @@ public class ShopService {
     // 캐릭터 뽑기
     @Transactional
     public ShopGachaResponse gacha(Long userId) {
-        User user = userRepository.findById(userId)
+        // 연달아 눌러도 캐릭터 칸 수를 넘지 않게 유저 행 잠금을 첫 조회로 (2026-12-24)
+        User user = userRepository.findByIdForUpdate(userId)
                 .orElseThrow(() -> new RuntimeException("유저를 찾을 수 없습니다."));
 
         // 슬롯 꽉 찬 경우 뽑기 불가

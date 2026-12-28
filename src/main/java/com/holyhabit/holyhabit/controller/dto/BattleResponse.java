@@ -1,7 +1,6 @@
 package com.holyhabit.holyhabit.controller.dto;
 
 import com.holyhabit.holyhabit.battle.BattleState;
-import com.holyhabit.holyhabit.battle.MonsterSkill;
 import com.holyhabit.holyhabit.entity.Battle;
 import com.holyhabit.holyhabit.entity.Monster;
 import lombok.Getter;
@@ -42,9 +41,15 @@ public class BattleResponse {
     private final int playerHp;
     private final int monsterHp;
     private final boolean guard;
-    private final MonsterSkill action;        // 예고된 스킬 (PICK 일 때)
+    private final String action;              // 예고된 스킬 (PICK 일 때): FLIP / AREA / BUFF / POISON / ZONE
+    private final String actionName;          // 스킬 이름
     private final List<int[]> dangerCells;
     private final List<BattleState.Card> cards;
+    private final String actionEffect;        // 예고된 스킬의 효과 (POISON / THORNS / ARMOR / POWER, 없으면 null)
+    private final int actionPower;
+    private final int actionTurns;
+    private final List<BattleState.EffectView> effects; // 지금 걸려 있는 효과
+    private final List<int[]> zoneCells;      // 지금 남아 있는 독 장판
 
     private final List<BattleState.Event> events;
 
@@ -74,8 +79,14 @@ public class BattleResponse {
         this.monsterHp = s.getMonsterHp();
         this.guard = s.isGuard();
         this.action = s.getAction();
+        this.actionName = s.getActionName();
         this.dangerCells = s.getDangerCells();
         this.cards = s.getCards();
+        this.actionEffect = s.getActionEffect();
+        this.actionPower = s.getActionPower();
+        this.actionTurns = s.getActionTurns();
+        this.effects = com.holyhabit.holyhabit.battle.BattleEngine.effectViews(s);
+        this.zoneCells = com.holyhabit.holyhabit.battle.BattleEngine.zoneNow(s);
         this.events = events;
     }
 }

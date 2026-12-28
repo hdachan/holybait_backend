@@ -24,6 +24,11 @@ public class StepController {
             @AuthenticationPrincipal CustomUserDetails userDetails,
             @RequestBody StepRewardRequest request
     ) {
+        // 2026-12-24 막아 둠: 걸음 기능이 꺼져 있고 서버가 앱이 보낸 걸음 숫자를 그대로 믿어서
+        // 토큰만 있으면 걷지 않고 코인을 받을 수 있었음. 다시 열려면 STEP_REWARD_OPEN = true
+        if (!StepService.STEP_REWARD_OPEN) {
+            return ResponseEntity.ok(stepService.closedReward(userDetails.getUserId()));
+        }
         StepRewardResponse response = stepService.claimStepReward(
                 userDetails.getUserId(),
                 request.getTotalSteps()

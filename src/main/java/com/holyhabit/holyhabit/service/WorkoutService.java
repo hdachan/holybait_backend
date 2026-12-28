@@ -45,7 +45,8 @@ public class WorkoutService {
             List<SetRequest> sets,
             boolean grantCoin
     ) {
-        User user = userRepository.findById(userId)
+        // 동시에 여러 번 저장해도 하루 코인 한도를 넘지 않게 유저 행 잠금을 첫 조회로 (2026-12-24)
+        User user = userRepository.findByIdForUpdate(userId)
                 .orElseThrow(() -> new RuntimeException("유저를 찾을 수 없습니다."));
 
         RoutineExercise routineExercise = getOwnedRoutineExercise(userId, routineExerciseId);

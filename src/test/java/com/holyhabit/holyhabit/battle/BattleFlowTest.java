@@ -33,7 +33,7 @@ class BattleFlowTest {
             mock(CharacterRepository.class), stats, battles, users,
             mock(UserCurrencyRepository.class), mock(CurrencyLogRepository.class),
             currency, mock(QuestService.class), mock(ItemService.class), progress,
-            mock(EvolutionService.class), json);
+            mock(EvolutionService.class), mock(com.holyhabit.holyhabit.service.BattleSkillService.class), json);
 
     private Battle saved;
 

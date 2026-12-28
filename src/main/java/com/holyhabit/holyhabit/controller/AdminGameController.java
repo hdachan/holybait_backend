@@ -3,6 +3,7 @@ package com.holyhabit.holyhabit.controller;
 import com.holyhabit.holyhabit.controller.dto.AdminDtos.*;
 import com.holyhabit.holyhabit.security.CustomUserDetails;
 import com.holyhabit.holyhabit.service.AdminGameService;
+import com.holyhabit.holyhabit.service.BattleSkillService;
 import com.holyhabit.holyhabit.service.GameRuleService;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
@@ -23,6 +24,7 @@ public class AdminGameController {
 
     private final AdminGameService game;
     private final GameRuleService gameRules;
+    private final BattleSkillService skills;
 
     @GetMapping("/options")
     public ResponseEntity<GameOptions> options() {
@@ -95,6 +97,71 @@ public class AdminGameController {
     public ResponseEntity<MonsterDto> updateMonster(@AuthenticationPrincipal CustomUserDetails a, @PathVariable Long id,
                                                     @RequestBody MonsterRequest body, HttpServletRequest req) {
         return ResponseEntity.ok(game.updateMonster(a.getUserId(), id, body, req.getRemoteAddr()));
+    }
+
+    // ── 몬스터 스킬 (모양·비율) ──
+    @GetMapping("/skills")
+    public ResponseEntity<List<SkillDto>> skills() {
+        return ResponseEntity.ok(skills.list());
+    }
+
+    @PostMapping("/skills")
+    public ResponseEntity<SkillDto> createSkill(@AuthenticationPrincipal CustomUserDetails a,
+                                                @RequestBody SkillRequest body, HttpServletRequest req) {
+        return ResponseEntity.ok(skills.create(a.getUserId(), body, req.getRemoteAddr()));
+    }
+
+    @PutMapping("/skills/{id}")
+    public ResponseEntity<SkillDto> updateSkill(@AuthenticationPrincipal CustomUserDetails a, @PathVariable Long id,
+                                                @RequestBody SkillRequest body, HttpServletRequest req) {
+        return ResponseEntity.ok(skills.update(a.getUserId(), id, body, req.getRemoteAddr()));
+    }
+
+    // 몬스터 전용 스킬 (수정·숨기기는 PUT /skills/{id})
+    @GetMapping("/monsters/{id}/skills")
+    public ResponseEntity<List<SkillDto>> monsterSkills(@PathVariable Long id) {
+        return ResponseEntity.ok(skills.listForMonster(id));
+    }
+
+    @PostMapping("/monsters/{id}/skills")
+    public ResponseEntity<SkillDto> createMonsterSkill(@AuthenticationPrincipal CustomUserDetails a, @PathVariable Long id,
+                                                       @RequestBody SkillRequest body, HttpServletRequest req) {
+        return ResponseEntity.ok(game.createMonsterSkill(a.getUserId(), id, body, req.getRemoteAddr()));
+    }
+
+    @PostMapping("/monsters/{id}/skills/copy-defaults")
+    public ResponseEntity<List<SkillDto>> copySkills(@AuthenticationPrincipal CustomUserDetails a, @PathVariable Long id,
+                                                     HttpServletRequest req) {
+        return ResponseEntity.ok(game.copySkillsToMonster(a.getUserId(), id, req.getRemoteAddr()));
+    }
+
+    @PostMapping("/monsters/{id}/skills/import")
+    public ResponseEntity<List<SkillDto>> importSkills(@AuthenticationPrincipal CustomUserDetails a, @PathVariable Long id,
+                                                       @RequestBody SkillImportRequest body, HttpServletRequest req) {
+        return ResponseEntity.ok(game.importSkillsToMonster(a.getUserId(), id, body.skillIds(), req.getRemoteAddr()));
+    }
+
+    // 몬스터 화면에서 맵 크기 바꾸기 (그 몬스터의 스테이지 전체)
+    @PutMapping("/monsters/{id}/map-size")
+    public ResponseEntity<MonsterDto> changeMapSize(@AuthenticationPrincipal CustomUserDetails a, @PathVariable Long id,
+                                                    @RequestBody MapSizeRequest body, HttpServletRequest req) {
+        return ResponseEntity.ok(game.changeMonsterMapSize(a.getUserId(), id, body.size(), req.getRemoteAddr()));
+    }
+
+    // 몬스터 전용 스킬 하나 빼기
+    @DeleteMapping("/skills/{id}")
+    public ResponseEntity<Void> deleteSkill(@AuthenticationPrincipal CustomUserDetails a, @PathVariable Long id,
+                                            HttpServletRequest req) {
+        skills.deleteMonsterSkill(a.getUserId(), id, req.getRemoteAddr());
+        return ResponseEntity.ok().build();
+    }
+
+    // 전용 스킬 모두 빼기 = 스킬 모음으로 되돌리기
+    @DeleteMapping("/monsters/{id}/skills")
+    public ResponseEntity<List<SkillDto>> resetMonsterSkills(@AuthenticationPrincipal CustomUserDetails a, @PathVariable Long id,
+                                                             HttpServletRequest req) {
+        skills.resetMonster(a.getUserId(), id, req.getRemoteAddr());
+        return ResponseEntity.ok(skills.listForMonster(id));
     }
 
     // ── 퀘스트 ──

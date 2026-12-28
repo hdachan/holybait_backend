@@ -56,7 +56,7 @@ public class Monster {
     @Column(name = "skill_chance")
     private Double skillChance;
 
-    // 쓰는 스킬 이름을 쉼표로 (battle/MonsterSkill: CROSS_PLAYER,CROSS_CENTER,CORNERS,FLIP)
+    // 쓰는 스킬과 비율 "스킬번호:비율,..." (battle_skills, 관리자 "몬스터 스킬"). 비우면 숨기지 않은 스킬 전부
     @Column(name = "skills", length = 200)
     private String skills;
 

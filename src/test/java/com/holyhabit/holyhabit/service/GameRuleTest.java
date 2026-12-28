@@ -106,7 +106,7 @@ class GameRuleTest {
                 engine.start(b);
                 assertEquals(size[0] - 1, b.getLastPickTurn() == 0 ? b.getRow() : size[0] - 1); // 뒷줄에서 시작
                 while (b.getStatus() == BattleState.Status.PICK) {
-                    assertTrue(b.getAction() == MonsterSkill.FLIP || !b.getDangerCells().isEmpty());
+                    assertTrue("FLIP".equals(b.getAction()) || !b.getDangerCells().isEmpty());
                     engine.pick(b, rnd.nextInt(3));
                     assertTrue(b.getRow() >= 0 && b.getRow() < size[0] && b.getCol() >= 0 && b.getCol() < size[1]);
                 }

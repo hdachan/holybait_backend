@@ -29,8 +29,22 @@ public class StepService {
     private final QuestService questService;
 
     // 걸음 수 보상 받기 (유저가 버튼 누를 때)
+    // 걸음 코인 받기 열림 여부 (2026-12-24 보안 점검으로 막음, 코드는 그대로)
+    public static final boolean STEP_REWARD_OPEN = false;
+
+    // 막혀 있을 때 응답: 코인 0, 받기 불가
+    @Transactional(readOnly = true)
+    public StepRewardResponse closedReward(Long userId) {
+        LocalDate todayKst = LocalDate.now(KST);
+        int earned = currencyLogRepository.sumAmountByUserAndTypeAndPeriod(
+                userId, CurrencyType.SHOE_COIN, todayKst.atStartOfDay(), todayKst.plusDays(1).atStartOfDay());
+        return new StepRewardResponse(0, earned, GameRule.DAILY_COIN.get(), false);
+    }
+
     @Transactional
     public StepRewardResponse claimStepReward(Long userId, int rawTotalSteps) {
+        // 동시에 여러 번 보내도 하루 한도를 넘지 않게, 재화 행을 먼저 잠그고 셈 (잠금이 첫 조회여야 함)
+        userCurrencyRepository.findByUserIdWithLock(userId);
         int totalSteps = Math.max(0, Math.min(rawTotalSteps, MAX_DAILY_STEPS));
 
         LocalDate todayKst = LocalDate.now(KST);

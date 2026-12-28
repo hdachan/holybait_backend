@@ -10,6 +10,8 @@ import com.holyhabit.holyhabit.repository.QuestRepository;
 import com.holyhabit.holyhabit.repository.StageClearRepository;
 import com.holyhabit.holyhabit.repository.UserQuestRepository;
 import com.holyhabit.holyhabit.repository.UserRepository;
+import com.holyhabit.holyhabit.repository.WorkoutLogRepository;
+import com.holyhabit.holyhabit.entity.WorkoutLog;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -20,6 +22,8 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.temporal.IsoFields;
 import java.time.temporal.TemporalAdjusters;
+import java.time.LocalDateTime;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -29,6 +33,14 @@ import java.util.Set;
 public class QuestService {
 
     public static final String ACTION_STAGE_CLEAR = "stage_clear";
+    // 운동 기록을 보고 세는 퀘스트 (2026-12-24). 기간 = 일일 오늘 / 주간 이번 주(월~일) / 그 외 전체
+    public static final String ACTION_WORKOUT_DAYS = "workout_days";           // 운동한 날 수
+    public static final String ACTION_WORKOUT_EXERCISES = "workout_exercises"; // 운동한 종목 수
+    public static final String ACTION_WORKOUT_PARTS = "workout_parts";         // 운동한 부위 수
+    public static final String ACTION_WORKOUT_PARTS_DAYS = "workout_parts_days"; // 부위 수와 날 수 중 작은 쪽 (하루에 몰아서 못 깸)
+    public static final String ACTION_WORKOUT_STREAK = "workout_streak";       // 최고 연속 운동 (하루 쉬는 건 괜찮음)
+    public static final List<String> WORKOUT_ACTIONS = List.of(ACTION_WORKOUT_DAYS, ACTION_WORKOUT_EXERCISES,
+            ACTION_WORKOUT_PARTS, ACTION_WORKOUT_PARTS_DAYS, ACTION_WORKOUT_STREAK);
     private static final ZoneId KST = ZoneId.of("Asia/Seoul");
 
     private final QuestRepository questRepository;
@@ -39,6 +51,7 @@ public class QuestService {
     private final StageClearRepository stageClearRepository;
     private final ItemRepository itemRepository;
     private final ItemService itemService;
+    private final WorkoutLogRepository workoutLogRepository;
 
     // ── 오늘 날짜 기준 periodKey (daily) ──
     // 예: "2026-09-19"
@@ -81,6 +94,7 @@ public class QuestService {
         }
 
         syncStageClears(userId, userQuests);
+        syncWorkoutQuests(userId, type, userQuests);
 
         return userQuests.stream().map(uq -> new QuestResponse(
                 uq.getQuest().getId(),
@@ -114,6 +128,49 @@ public class QuestService {
                 && "in_progress".equals(uq.getStatus()))) {
             applyStageClears(userQuests, stageClearRepository.findStageCodesByUserId(userId));
         }
+    }
+
+    // 운동 퀘스트: 운동 기록을 직접 세서 진행도로 (숫자는 올라가기만 함)
+    private void syncWorkoutQuests(Long userId, String type, List<UserQuest> userQuests) {
+        List<UserQuest> targets = userQuests.stream()
+                .filter(uq -> WORKOUT_ACTIONS.contains(uq.getQuest().getActionType()) && "in_progress".equals(uq.getStatus()))
+                .toList();
+        if (targets.isEmpty()) return;
+        LocalDate today = LocalDate.now(KST);
+        LocalDate from = switch (type) {
+            case "daily" -> today;
+            case "weekly" -> today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+            default -> LocalDate.of(2000, 1, 1);
+        };
+        LocalDate to = "daily".equals(type) ? today.plusDays(1) : "weekly".equals(type) ? from.plusDays(7) : today.plusDays(1);
+        List<WorkoutRow> rows = workoutLogRepository.findAllInRange(userId, from.atStartOfDay(), to.atStartOfDay()).stream()
+                .map(w -> new WorkoutRow(w.getLoggedAt().toLocalDate(), w.getExercise().getId(), w.getExercise().getTarget()))
+                .toList();
+        for (UserQuest uq : targets) {
+            int value = Math.min(workoutValue(uq.getQuest().getActionType(), rows, today), uq.getQuest().getTargetCount());
+            if (value > uq.getProgress()) uq.setProgressValue(value);
+        }
+    }
+
+    record WorkoutRow(LocalDate date, Long exerciseId, String target) {}
+
+    static int workoutValue(String action, List<WorkoutRow> rows, LocalDate today) {
+        Set<LocalDate> days = new HashSet<>();
+        Set<Long> exercises = new HashSet<>();
+        Set<String> parts = new HashSet<>();
+        for (WorkoutRow r : rows) {
+            days.add(r.date());
+            exercises.add(r.exerciseId());
+            if (r.target() != null) parts.add(r.target());
+        }
+        return switch (action) {
+            case ACTION_WORKOUT_DAYS -> days.size();
+            case ACTION_WORKOUT_EXERCISES -> exercises.size();
+            case ACTION_WORKOUT_PARTS -> parts.size();
+            case ACTION_WORKOUT_PARTS_DAYS -> Math.min(parts.size(), days.size());
+            case ACTION_WORKOUT_STREAK -> WorkoutService.calculateStreak(days.stream().sorted().toList(), today).best();
+            default -> 0;
+        };
     }
 
     private Item rewardItem(Quest quest) {
