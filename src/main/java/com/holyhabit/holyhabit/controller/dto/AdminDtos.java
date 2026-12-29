@@ -19,11 +19,13 @@ public final class AdminDtos {
     // deleteDueAt: 30일 대기면 데이터가 지워지는 날 (그 외 null)
     public record UserRow(Long id, String nickname, String email, String status,
                           LocalDateTime createdAt, LocalDateTime lastLoginAt, Long totalSteps,
-                          String kind, LocalDateTime deletedAt, LocalDateTime deleteDueAt) {}
+                          String kind, LocalDateTime deletedAt, LocalDateTime deleteDueAt,
+                          // 게스트 칸만: GUEST(게스트) / LEFT(기존 계정으로 감) / UNLINKED(구글 떨어짐), 짝 계정, 마지막 사용, 삭제 대상(90일 안 씀)
+                          String guestType, Long pairUserId, LocalDateTime lastUsedAt, boolean deleteCandidate) {}
 
     // total = 지금 고른 구분(kind)의 검색 결과 수, 아래 셋은 검색어만 적용한 구분별 수
     public record UserPage(List<UserRow> users, long total, int page, int size,
-                           long realCount, long pendingCount, long doneCount) {}
+                           long realCount, long pendingCount, long doneCount, long guestCount) {}
 
     public record CurrencyInfo(int gold, int shoeCoin) {}
 

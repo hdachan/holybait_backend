@@ -26,7 +26,7 @@ public class CurrencyService {
     private final WorkoutSetRepository workoutSetRepository;
 
     // 재화 조회
-    @Transactional(readOnly = true)
+    @Transactional // 칸이 없으면 만들어서 읽기 전용이면 안 됨 (2026-12-29)
     public CurrencyResponse getCurrency(Long userId) {
         UserCurrency currency = getOrCreate(userId);
         int todayShoeCoin = getTodayShoeCoin(userId);
@@ -179,7 +179,7 @@ public class CurrencyService {
                 .build());
     }
 
-    @Transactional(readOnly = true)
+    @Transactional // 칸이 없으면 만들어서 읽기 전용이면 안 됨 (2026-12-29)
     public int getGold(Long userId) {
         UserCurrency currency = getOrCreate(userId);
         return currency.getGold();

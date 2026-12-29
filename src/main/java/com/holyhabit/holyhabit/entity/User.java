@@ -132,6 +132,50 @@ public class User {
 
     public void updateNickname(String nickname) { this.nickname = nickname; }
 
+    // 로그인 없이 둘러보기 계정 (2026-12-28)
+    public boolean isGuest() { return provider == Provider.GUEST; }
+
+    // 게스트 계정에 구글을 붙임 → 같은 계정 그대로 일반 유저가 됨 (기록·코인 그대로)
+    public void linkGoogle(String email, String providerId, String name) {
+        this.provider = Provider.GOOGLE;
+        this.providerId = providerId;
+        this.email = email;
+        if (GUEST_NICKNAME.equals(this.nickname) && name != null && !name.isBlank()) {
+            this.nickname = name;
+        }
+    }
+
+    public static final String GUEST_NICKNAME = "게스트";
+
+    // 게스트 연결에서 "게스트 기록으로 계속"을 골랐을 때 기존 계정: 구글 연결만 떼어 냄 (데이터는 그대로, 관리자 검토 후 삭제)
+    // 이 구글로 로그인하면 이제 게스트였던 계정이 열림
+    // pairUserId = 이 구글을 가져간 계정 (관리자가 잘못 고른 걸 되돌릴 때 씀)
+    public void detachGoogle(Long pairUserId) {
+        this.providerId = "unlinked-" + this.id + "-to-" + pairUserId;
+        this.email = "unlinked-" + this.id; // 이메일은 겹치면 안 돼서 (구글을 가져간 쪽이 이 이메일을 씀)
+    }
+
+    public boolean isUnlinked() {
+        return providerId != null && providerId.startsWith("unlinked-");
+    }
+
+    // 게스트 연결에서 "기존 계정으로 들어가기"를 골랐을 때 남는 게스트: 어느 계정으로 갔는지 적어 둠
+    public void markGuestLeft(Long pairUserId) {
+        this.providerId = "guest-left-" + this.id + "-to-" + pairUserId;
+    }
+
+    public boolean isLeftGuest() {
+        return providerId != null && providerId.startsWith("guest-left-");
+    }
+
+    // 짝 계정 번호 (구글 떨어짐·기존 계정으로 간 게스트만, 없으면 null)
+    public Long pairUserId() {
+        if (providerId == null) return null;
+        int i = providerId.lastIndexOf("-to-");
+        if (i < 0) return null;
+        try { return Long.parseLong(providerId.substring(i + 4)); } catch (NumberFormatException e) { return null; }
+    }
+
     // 관리자 사이트: 정지(BANNED) / 해제(ACTIVE). 탈퇴(DELETED)는 여기서 바꾸지 않음 (AdminUserService)
     public void changeStatusByAdmin(UserStatus status) { this.status = status; }
 

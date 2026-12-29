@@ -74,10 +74,23 @@ class HollyChatTest {
     @Test
     void 모르는_말은_할_수_있는_일_안내() {
         for (String s : new String[]{"안녕", "스쿼트 어떻게 해?", "쿠키 먹고 싶다", "닉네임 바꿀래"}) {
-            assertEquals(3, noCard(s, NEW).choices().size(), s);
+            assertEquals(4, noCard(s, NEW).choices().size(), s);
         }
         for (HollyReply.Choice c : noCard("안녕", NEW).choices()) {
-            assertNotEquals(3, HollyChatService.answer(c.message(), NEW).choices().size(), c.message());
+            assertNotEquals(4, HollyChatService.answer(c.message(), NEW).choices().size(), c.message());
         }
+    }
+
+    @Test
+    void 한_화면_기록_켜기_끄기() {
+        UserSettingResponse on = new UserSettingResponse(false, null, null, null, false, true);
+        for (String x : new String[]{"한번에 기록 켜줘", "루틴 전체 한 화면에서 할래", "운동 한꺼번에 기록하고 싶어"}) {
+            changes(Map.of("allInOne", true), x, NEW);
+        }
+        for (String x : new String[]{"한번에 기록 꺼줘", "한꺼번에 말고 하나씩 할래"}) {
+            changes(Map.of("allInOne", false), x, on);
+        }
+        noCard("한번에 기록 켜줘", on);
+        assertEquals(1, noCard("한번에 기록", NEW).choices().size());
     }
 }

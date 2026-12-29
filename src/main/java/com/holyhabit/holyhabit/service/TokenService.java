@@ -23,6 +23,19 @@ public class TokenService {
     private final JwtProvider jwtProvider;
     private final RefreshTokenRepository refreshTokenRepository;
 
+    // 게스트는 다시 로그인할 방법이 없어서 자동 로그인 기간을 길게 (사용자 결정 2026-12-28)
+    // 앱을 켤 때마다 새로 바뀌므로 "이 기간 동안 한 번도 안 켜면" 끊김
+    public static final long GUEST_REFRESH_DAYS = 90;
+
+    public long refreshMillis(User user) {
+        return user.isGuest() ? GUEST_REFRESH_DAYS * 24 * 60 * 60 * 1000L
+                : jwtProvider.getRefreshTokenExpiration();
+    }
+
+    public String newRefreshToken(User user) {
+        return jwtProvider.generateRefreshToken(user.getId(), refreshMillis(user));
+    }
+
     // Refresh Token 저장 (SHA-256 해시)
     @Transactional
     public void saveRefreshToken(User user, String rawToken, String deviceInfo) {
@@ -30,8 +43,7 @@ public class TokenService {
                 .user(user)
                 .tokenHash(hash(rawToken))
                 .deviceInfo(deviceInfo)
-                .expiresAt(LocalDateTime.now().plusSeconds(
-                        jwtProvider.getRefreshTokenExpiration() / 1000))
+                .expiresAt(LocalDateTime.now().plusSeconds(refreshMillis(user) / 1000))
                 .build();
         refreshTokenRepository.save(refreshToken);
     }
@@ -61,7 +73,7 @@ public class TokenService {
 
         User user = stored.getUser();
         String newAccessToken = jwtProvider.generateAccessToken(user.getId(), "USER");
-        String newRefreshToken = jwtProvider.generateRefreshToken(user.getId());
+        String newRefreshToken = newRefreshToken(user);
 
         saveRefreshToken(user, newRefreshToken, deviceInfo);
 

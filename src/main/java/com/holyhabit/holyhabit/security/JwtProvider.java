@@ -45,11 +45,16 @@ public class JwtProvider {
     }
 
     public String generateRefreshToken(Long userId) {
+        return generateRefreshToken(userId, refreshTokenExpiration);
+    }
+
+    // 기간을 따로 정할 때 (게스트는 길게, 2026-12-28)
+    public String generateRefreshToken(Long userId, long expirationMs) {
         return Jwts.builder()
                 .claim("userId", userId)
                 .claim(TYPE_CLAIM, TYPE_REFRESH)
                 .issuedAt(new Date())
-                .expiration(new Date(System.currentTimeMillis() + refreshTokenExpiration))
+                .expiration(new Date(System.currentTimeMillis() + expirationMs))
                 .signWith(secretKey)
                 .compact();
     }

@@ -61,6 +61,10 @@ public class UserSettingService {
                     if (!(value instanceof Boolean hidden)) throw bad();
                     s.changeDropsetHidden(hidden);
                 }
+                case "allInOne" -> {
+                    if (!(value instanceof Boolean on)) throw bad();
+                    s.changeAllInOne(on);
+                }
                 case "weightBasis" -> {
                     if (value != null && !UserSetting.BASIS_PLATE.equals(value)
                             && !UserSetting.BASIS_TOTAL.equals(value)) throw bad();

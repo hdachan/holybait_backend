@@ -37,6 +37,22 @@ public class AdminUserController {
         return ResponseEntity.ok(adminUserService.restoreWithdrawal(admin.getUserId(), id, body.reason(), request.getRemoteAddr()));
     }
 
+    // POST /admin/users/{id}/move-google {"reason"}  짝 계정이 가진 구글을 이 계정으로 옮김 (잘못 고른 유저 되돌리기)
+    @PostMapping("/{id}/move-google")
+    public ResponseEntity<UserDetail> moveGoogle(@AuthenticationPrincipal CustomUserDetails admin,
+                                                 @PathVariable Long id, @RequestBody StatusRequest body,
+                                                 HttpServletRequest request) {
+        return ResponseEntity.ok(adminUserService.moveGoogle(admin.getUserId(), id, body.reason(), request.getRemoteAddr()));
+    }
+
+    // POST /admin/users/{id}/delete-guest {"reason"}  게스트·구글 떨어진 계정 데이터 삭제 (탈퇴 끝과 같음)
+    @PostMapping("/{id}/delete-guest")
+    public ResponseEntity<UserDetail> deleteGuest(@AuthenticationPrincipal CustomUserDetails admin,
+                                                  @PathVariable Long id, @RequestBody StatusRequest body,
+                                                  HttpServletRequest request) {
+        return ResponseEntity.ok(adminUserService.deleteGuest(admin.getUserId(), id, body.reason(), request.getRemoteAddr()));
+    }
+
     @GetMapping("/{id}")
     public ResponseEntity<UserDetail> detail(@PathVariable Long id) {
         return ResponseEntity.ok(adminUserService.detail(id));

@@ -36,7 +36,7 @@ public class HollyController {
         return ResponseEntity.ok(userSettingService.get(userDetails.getUserId()));
     }
 
-    // 보낸 칸만 바꿈 — PATCH /holly/settings {dropsetHidden?, weightBasis?, heightCm?, weightKg?, bodyConsent?}
+    // 보낸 칸만 바꿈 — PATCH /holly/settings {dropsetHidden?, allInOne?, weightBasis?, heightCm?, weightKg?, bodyConsent?}
     @PatchMapping("/settings")
     public ResponseEntity<UserSettingResponse> update(
             @RequestBody Map<String, Object> changes,

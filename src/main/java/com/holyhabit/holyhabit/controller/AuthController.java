@@ -35,6 +35,32 @@ public class AuthController {
         return ResponseEntity.ok(response);
     }
 
+    // 로그인 없이 둘러보기 (2026-12-28)
+    @PostMapping("/guest")
+    public ResponseEntity<LoginResponse> guest(
+            @RequestBody(required = false) LoginRequest request,
+            HttpServletRequest httpRequest
+    ) {
+        return ResponseEntity.ok(authService.loginAsGuest(
+                request == null ? null : request.getDeviceInfo(), httpRequest.getRemoteAddr()));
+    }
+
+    // 게스트 계정에 구글 연결 (게스트 토큰 + 구글 idToken)
+    @PostMapping("/link")
+    public ResponseEntity<LoginResponse> link(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @RequestBody LoginRequest request,
+            HttpServletRequest httpRequest
+    ) {
+        return ResponseEntity.ok(authService.linkGoogle(
+                userDetails.getUserId(),
+                request.getIdToken(),
+                request.getDeviceInfo(),
+                httpRequest.getRemoteAddr(),
+                Boolean.TRUE.equals(request.getRestore()),
+                request.getChoice()));
+    }
+
     @PostMapping("/refresh")
     public ResponseEntity<LoginResponse> refresh(
             @RequestBody TokenRefreshRequest request
@@ -109,16 +135,17 @@ public class AuthController {
     }
 
     private Map<String, Object> toResponseMap(User user) {
-        return Map.of(
-                "uuid",             user.getUuid(),
-                "email",            user.getEmail(),
-                "nickname",         user.getNickname(),
-                "provider",         user.getProvider(),
-                "status",           user.getStatus(),
-                "createdAt",        user.getCreatedAt().toString(),
-                "marketingAgreed",  user.isMarketingAgreed(),
-                "consentCompleted", user.isConsentCompleted(),
-                "totalSteps",       user.getTotalSteps()
+        return Map.ofEntries(
+                Map.entry("guest",            user.isGuest()),
+                Map.entry("uuid",             user.getUuid()),
+                Map.entry("email",            user.isGuest() ? "" : user.getEmail()),
+                Map.entry("nickname",         user.getNickname()),
+                Map.entry("provider",         user.getProvider()),
+                Map.entry("status",           user.getStatus()),
+                Map.entry("createdAt",        user.getCreatedAt().toString()),
+                Map.entry("marketingAgreed",  user.isMarketingAgreed()),
+                Map.entry("consentCompleted", user.isConsentCompleted()),
+                Map.entry("totalSteps",       user.getTotalSteps())
         );
     }
 }

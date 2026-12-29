@@ -27,6 +27,10 @@ public class UserSetting {
     @Column(name = "dropset_hidden", nullable = false)
     private boolean dropsetHidden;
 
+    // 루틴 운동을 한 화면에서 옆으로 넘기며 기록 (2026-12-28, NULL = 꺼짐)
+    @Column(name = "all_in_one")
+    private Boolean allInOne;
+
     @Column(name = "weight_basis", length = 20)
     private String weightBasis;
 
@@ -50,6 +54,8 @@ public class UserSetting {
 
     public void changeDropsetHidden(boolean hidden) { this.dropsetHidden = hidden; }
     public void changeWeightBasis(String basis) { this.weightBasis = basis; }
+    public void changeAllInOne(boolean on) { this.allInOne = on; }
+    public boolean isAllInOneOn() { return Boolean.TRUE.equals(allInOne); }
     public void changeHeightCm(Double heightCm) { this.heightCm = heightCm; }
     public void changeWeightKg(Double weightKg) { this.weightKg = weightKg; }
 }

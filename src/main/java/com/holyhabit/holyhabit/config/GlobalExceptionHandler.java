@@ -1,10 +1,16 @@
 package com.holyhabit.holyhabit.config;
 
+import com.holyhabit.holyhabit.security.CustomUserDetails;
+import com.holyhabit.holyhabit.service.ErrorLogService;
 import com.holyhabit.holyhabit.service.TokenReuseException;
+import jakarta.servlet.http.HttpServletRequest;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
@@ -17,7 +23,10 @@ import java.util.Map;
 // - 그 외 예상 못 한 에러(DB 오류 등) → 500 + 일반 문구 (내부 정보 숨김)
 @Slf4j
 @RestControllerAdvice
+@RequiredArgsConstructor
 public class GlobalExceptionHandler {
+
+    private final ErrorLogService errorLogService;
 
     private static final String GENERIC_MESSAGE = "일시적인 오류가 발생했어요. 잠시 후 다시 시도해주세요.";
 
@@ -31,7 +40,7 @@ public class GlobalExceptionHandler {
     );
 
     @ExceptionHandler(RuntimeException.class)
-    public ResponseEntity<Map<String, String>> handleRuntime(RuntimeException ex) {
+    public ResponseEntity<Map<String, String>> handleRuntime(RuntimeException ex, HttpServletRequest request) {
         String message = ex.getMessage();
 
         // 인증 코드
@@ -51,6 +60,7 @@ public class GlobalExceptionHandler {
         }
 
         log.error("처리되지 않은 에러", ex);
+        recordError(ex, request);
         return body(HttpStatus.INTERNAL_SERVER_ERROR, "500_000", GENERIC_MESSAGE);
     }
 
@@ -58,6 +68,18 @@ public class GlobalExceptionHandler {
     @ExceptionHandler({HttpMessageNotReadableException.class, MethodArgumentTypeMismatchException.class})
     public ResponseEntity<Map<String, String>> handleBadRequest(Exception ex) {
         return body(HttpStatus.BAD_REQUEST, "400_001", "요청 형식이 올바르지 않습니다.");
+    }
+
+    // 관리자 '에러' 메뉴에 남김 (2026-12-29). 저장이 실패해도 응답은 그대로
+    private void recordError(Throwable ex, HttpServletRequest request) {
+        try {
+            Long userId = null;
+            Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+            if (auth != null && auth.getPrincipal() instanceof CustomUserDetails cud) userId = cud.getUserId();
+            errorLogService.record(ex, request.getMethod(), request.getRequestURI(), userId);
+        } catch (Exception e) {
+            log.warn("에러 기록 저장 실패: {}", e.getMessage());
+        }
     }
 
     private ResponseEntity<Map<String, String>> body(HttpStatus status, String code, String message) {

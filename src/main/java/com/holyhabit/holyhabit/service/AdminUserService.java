@@ -34,10 +34,13 @@ public class AdminUserService {
     private final RefreshTokenRepository refreshTokenRepository;
     private final AdminLogService adminLogService;
     private final ItemService itemService;
+    private final UserDeletionService userDeletionService;
 
     // ── 목록·검색 ──
 
-    private static final String REAL = "u.status <> :deleted";
+    // 게스트 칸 = 게스트 + 구글 떨어진 계정 (탈퇴 신청한 것은 30일 대기 칸)
+    private static final String GUEST = "u.status <> :deleted AND (u.provider = :guestP OR u.providerId LIKE 'unlinked-%')";
+    private static final String REAL = "u.status <> :deleted AND u.provider <> :guestP AND u.providerId NOT LIKE 'unlinked-%'";
     private static final String PENDING = "u.status = :deleted AND u.providerId NOT LIKE 'deleted-%'";
     private static final String DONE = "u.status = :deleted AND u.providerId LIKE 'deleted-%'";
 
@@ -61,19 +64,22 @@ public class AdminUserService {
         String kindWhere = switch (k) {
             case "PENDING" -> PENDING;
             case "DONE" -> DONE;
+            case "GUEST" -> GUEST;
             case "ALL" -> null;
             default -> REAL;
         };
 
         var listQuery = em.createQuery("SELECT u FROM User u" + where(text, kindWhere) + " ORDER BY u.id DESC", User.class);
-        List<UserRow> rows = bind(listQuery, q, query, idQuery, kindWhere != null)
-                .setFirstResult(p * s).setMaxResults(s).getResultList()
-                .stream().map(AdminUserService::row).toList();
+        List<User> users = bind(listQuery, q, query, idQuery, kindWhere)
+                .setFirstResult(p * s).setMaxResults(s).getResultList();
+        Map<Long, LocalDateTime> used = lastTokenAt(users.stream().map(User::getId).toList());
+        List<UserRow> rows = users.stream().map(u -> row(u, used.get(u.getId()))).toList();
         long total = count(text, kindWhere, q, query, idQuery);
         return new UserPage(rows, total, p, s,
                 count(text, REAL, q, query, idQuery),
                 count(text, PENDING, q, query, idQuery),
-                count(text, DONE, q, query, idQuery));
+                count(text, DONE, q, query, idQuery),
+                count(text, GUEST, q, query, idQuery));
     }
 
     private static String where(String text, String kindWhere) {
@@ -85,16 +91,17 @@ public class AdminUserService {
 
     private long count(String text, String kindWhere, String q, String raw, Long idQuery) {
         var cq = em.createQuery("SELECT COUNT(u) FROM User u" + where(text, kindWhere), Long.class);
-        return bind(cq, q, raw, idQuery, kindWhere != null).getSingleResult();
+        return bind(cq, q, raw, idQuery, kindWhere).getSingleResult();
     }
 
-    private static <T> TypedQuery<T> bind(TypedQuery<T> tq, String q, String raw, Long idQuery, boolean usesStatus) {
+    private static <T> TypedQuery<T> bind(TypedQuery<T> tq, String q, String raw, Long idQuery, String kindWhere) {
         if (!q.isEmpty()) {
             String like = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
             tq.setParameter("like", like).setParameter("raw", raw.trim());
             if (idQuery != null) tq.setParameter("id", idQuery);
         }
-        if (usesStatus) tq.setParameter("deleted", UserStatus.DELETED);
+        if (kindWhere != null) tq.setParameter("deleted", UserStatus.DELETED);
+        if (kindWhere != null && kindWhere.contains(":guestP")) tq.setParameter("guestP", Provider.GUEST);
         return tq;
     }
 
@@ -112,6 +119,62 @@ public class AdminUserService {
         u.restoreWithdrawal();
         adminLogService.record(adminUserId, "USER_RESTORE", "user#" + userId, "탈퇴 취소(복구) / 사유: " + why, ip);
         return detail(userId);
+    }
+
+    // ── 게스트: 구글 옮기기·삭제 (2026-12-28) ──
+
+    // 이 계정(게스트·구글 떨어짐)의 짝 계정이 가진 구글을 이 계정으로 옮김. 짝 계정은 구글 떨어짐이 됨. 데이터는 둘 다 그대로
+    @Transactional
+    public UserDetail moveGoogle(Long adminUserId, Long userId, String reason, String ip) {
+        String why = AdminSupport.text(reason, "사유", 200, true);
+        User target = userRepository.findByIdForUpdate(userId)
+                .orElseThrow(() -> new IllegalArgumentException("유저를 찾을 수 없어요."));
+        if (!(target.isGuest() || target.isUnlinked()) || target.getStatus() != UserStatus.ACTIVE) {
+            throw new IllegalArgumentException("게스트나 구글 떨어진 정상 계정만 옮길 수 있어요.");
+        }
+        Long pairId = target.pairUserId();
+        if (pairId == null) throw new IllegalArgumentException("짝 계정 기록이 없어 옮길 수 없어요.");
+        User pair = userRepository.findByIdForUpdate(pairId)
+                .orElseThrow(() -> new IllegalArgumentException("짝 계정을 찾을 수 없어요."));
+        if (pair.getProvider() != Provider.GOOGLE || pair.isUnlinked() || pair.isAnonymized()) {
+            throw new IllegalArgumentException("짝 계정이 지금 구글을 갖고 있지 않아요.");
+        }
+        if (pair.getStatus() != UserStatus.ACTIVE) {
+            throw new IllegalArgumentException("짝 계정이 정지·탈퇴 신청 상태라 옮길 수 없어요.");
+        }
+        String email = pair.getEmail();
+        String providerId = pair.getProviderId();
+        pair.detachGoogle(target.getId());
+        userRepository.flush(); // 이메일이 겹치지 않게 먼저 비움
+        target.linkGoogle(email, providerId, null);
+        refreshTokenRepository.revokeAllByUserId(target.getId());
+        refreshTokenRepository.revokeAllByUserId(pair.getId());
+        adminLogService.record(adminUserId, "USER_MOVE_GOOGLE", "user#" + userId,
+                "구글을 user#" + pairId + " → user#" + userId + " 로 옮김 / 사유: " + why, ip);
+        return detail(userId);
+    }
+
+    // 게스트·구글 떨어진 계정의 데이터 삭제 (탈퇴 끝과 같음, 되돌릴 수 없음)
+    @Transactional
+    public UserDetail deleteGuest(Long adminUserId, Long userId, String reason, String ip) {
+        String why = AdminSupport.text(reason, "사유", 200, true);
+        User u = findUser(userId);
+        if (!(u.isGuest() || u.isUnlinked()) || u.isAnonymized()) {
+            throw new IllegalArgumentException("게스트나 구글 떨어진 계정만 여기서 지울 수 있어요.");
+        }
+        userDeletionService.deleteUserData(userId);
+        adminLogService.record(adminUserId, "USER_DELETE_GUEST", "user#" + userId, "게스트 데이터 삭제 / 사유: " + why, ip);
+        return detail(userId);
+    }
+
+    private Map<Long, LocalDateTime> lastTokenAt(List<Long> ids) {
+        Map<Long, LocalDateTime> m = new HashMap<>();
+        if (ids.isEmpty()) return m;
+        em.createQuery("SELECT rt.user.id, MAX(rt.createdAt) FROM RefreshToken rt WHERE rt.user.id IN :ids GROUP BY rt.user.id",
+                        Object[].class)
+                .setParameter("ids", ids).getResultList()
+                .forEach(r -> m.put((Long) r[0], (LocalDateTime) r[1]));
+        return m;
     }
 
     // ── 상세 ──
@@ -189,7 +252,7 @@ public class AdminUserService {
                         l.getDeviceInfo()))
                 .toList();
 
-        return new UserDetail(row(u), u.getUuid(), u.getSlotCount(), u.isConsentCompleted(),
+        return new UserDetail(row(u, lastTokenAt(List.of(u.getId())).get(u.getId())), u.getUuid(), u.getSlotCount(), u.isConsentCompleted(),
                 u.isMarketingAgreed(), u.getDeletedAt(), currency, characters, items, workoutCount,
                 workouts, battles, steps, logins);
     }
@@ -315,11 +378,20 @@ public class AdminUserService {
                 .orElseThrow(() -> new IllegalArgumentException("유저를 찾을 수 없어요."));
     }
 
-    private static UserRow row(User u) {
-        String kind = u.isWithdrawPending() ? "PENDING" : u.isAnonymized() ? "DONE" : "REAL";
+    private static UserRow row(User u, LocalDateTime lastTokenAt) {
+        boolean guestKind = (u.isGuest() || u.isUnlinked()) && u.getStatus() != UserStatus.DELETED;
+        String kind = u.isWithdrawPending() ? "PENDING" : u.isAnonymized() ? "DONE" : guestKind ? "GUEST" : "REAL";
+        String guestType = !guestKind ? null : u.isUnlinked() ? "UNLINKED" : u.isLeftGuest() ? "LEFT" : "GUEST";
+        // 마지막 사용 = 로그인·자동 로그인(토큰 새로 받음) 중 늦은 것
+        LocalDateTime lastUsed = u.getLastLoginAt();
+        if (lastTokenAt != null && (lastUsed == null || lastTokenAt.isAfter(lastUsed))) lastUsed = lastTokenAt;
+        if (lastUsed == null) lastUsed = u.getCreatedAt();
+        boolean candidate = guestKind && lastUsed != null
+                && lastUsed.isBefore(LocalDateTime.now().minusDays(TokenService.GUEST_REFRESH_DAYS));
         LocalDateTime due = u.isWithdrawPending() && u.getDeletedAt() != null
                 ? u.getDeletedAt().plusDays(User.WITHDRAW_KEEP_DAYS) : null;
         return new UserRow(u.getId(), u.getNickname(), u.getEmail(), u.getStatus().name(),
-                u.getCreatedAt(), u.getLastLoginAt(), u.getTotalSteps(), kind, u.getDeletedAt(), due);
+                u.getCreatedAt(), u.getLastLoginAt(), u.getTotalSteps(), kind, u.getDeletedAt(), due,
+                guestType, guestKind ? u.pairUserId() : null, lastUsed, candidate);
     }
 }

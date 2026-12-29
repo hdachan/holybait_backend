@@ -5,6 +5,7 @@ import com.holyhabit.holyhabit.repository.UserRepository;
 import com.holyhabit.holyhabit.security.AdminChecker;
 import com.holyhabit.holyhabit.security.JwtFilter;
 import com.holyhabit.holyhabit.security.MaintenanceFilter;
+import com.holyhabit.holyhabit.security.GuestFilter;
 import com.holyhabit.holyhabit.security.RateLimitFilter;
 import com.holyhabit.holyhabit.service.AppSettingService;
 import com.holyhabit.holyhabit.service.RateLimitService;
@@ -40,6 +41,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(
                                 "/auth/login",
+                                "/auth/guest",    // 로그인 없이 둘러보기 (2026-12-28)
                                 "/auth/refresh",
                                 "/app/version",   // 로그인 전 스플래시에서 호출
                                 "/error"          // 예외 발생 시 실제 에러가 403으로 가려지지 않도록
@@ -61,6 +63,11 @@ public class SecurityConfig {
                 .addFilterAfter(
                         new RateLimitFilter(rateLimitService, objectMapper),
                         MaintenanceFilter.class
+                )
+                // 게스트는 운동 기록만: 모험·상점·아이템·퀘스트 보상 같은 값 바꾸기를 막음 (2026-12-28)
+                .addFilterAfter(
+                        new GuestFilter(objectMapper),
+                        RateLimitFilter.class
                 );
 
         return http.build();

@@ -42,7 +42,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
         }
         Bucket bucket;
         Long userId = null;
-        if (path.startsWith("/auth/login") || path.startsWith("/auth/refresh")) {
+        if (path.startsWith("/auth/login") || path.startsWith("/auth/refresh") || path.startsWith("/auth/guest")) {
             bucket = Bucket.LOGIN;
         } else {
             userId = currentUserId();
