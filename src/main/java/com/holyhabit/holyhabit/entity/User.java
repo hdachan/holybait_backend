@@ -94,6 +94,19 @@ public class User {
 
     public void updateLastLogin() { this.lastLoginAt = LocalDateTime.now(); }
 
+    // 한 계정 = 한 기기 (사용자 결정 2026-12-30): 로그인할 때마다 번호가 올라가고,
+    // 토큰에 적힌 번호가 이것과 다르면 다른 기기에서 로그인한 것 → 401_005
+    // NULL = 이 기능 전부터 로그인한 채 한 번도 다시 로그인 안 함 (검사 안 함)
+    @Column(name = "session_no")
+    private Integer sessionNo;
+
+    public Integer getSessionNo() { return sessionNo; }
+
+    public int newSession() {
+        sessionNo = (sessionNo == null ? 0 : sessionNo) + 1;
+        return sessionNo;
+    }
+
     public void softDelete() {
         this.status = UserStatus.DELETED;
         this.deletedAt = LocalDateTime.now();

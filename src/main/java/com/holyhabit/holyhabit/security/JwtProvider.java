@@ -34,8 +34,14 @@ public class JwtProvider {
     private static final String TYPE_REFRESH = "refresh";
 
     public String generateAccessToken(Long userId, String role) {
+        return generateAccessToken(userId, role, null);
+    }
+
+    // sid = 로그인 번호 (한 계정 한 기기, 2026-12-30). null 이면 안 넣음
+    public String generateAccessToken(Long userId, String role, Integer sid) {
         return Jwts.builder()
                 .claim("userId", userId)
+                .claim("sid", sid)
                 .claim("role", role)
                 .claim(TYPE_CLAIM, TYPE_ACCESS)
                 .issuedAt(new Date())
@@ -61,6 +67,10 @@ public class JwtProvider {
 
     public Long getUserId(String token) {
         return getClaims(token).get("userId", Long.class);
+    }
+
+    public Integer getSessionNo(String token) {
+        return getClaims(token).get("sid", Integer.class);
     }
 
     // API 인증에 쓸 수 있는 access 토큰인지 (validate 가 VALID 인 토큰에만 호출)

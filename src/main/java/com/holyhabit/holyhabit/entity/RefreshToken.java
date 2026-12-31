@@ -33,6 +33,12 @@ public class RefreshToken {
 
     private LocalDateTime revokedAt;
 
+    // 발급할 때의 로그인 번호 (User.sessionNo). 0 = 관리자 사이트(검사 안 함), NULL = 예전 토큰
+    @Column(name = "session_no")
+    private Integer sessionNo;
+
+    public Integer getSessionNo() { return sessionNo; }
+
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;
 

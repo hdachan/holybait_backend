@@ -8,6 +8,7 @@ import com.holyhabit.holyhabit.repository.UserRepository;
 import com.holyhabit.holyhabit.repository.WorkoutLogRepository;
 import com.holyhabit.holyhabit.repository.UserCurrencyRepository;
 import com.holyhabit.holyhabit.repository.CharacterStatRepository;
+import com.holyhabit.holyhabit.security.AdminChecker;
 import com.holyhabit.holyhabit.security.JwtProvider;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -30,6 +31,7 @@ public class AuthService {
     private final WorkoutLogRepository workoutLogRepository;
     private final UserCurrencyRepository userCurrencyRepository;
     private final CharacterStatRepository characterStatRepository;
+    private final AdminChecker adminChecker;
 
     @Transactional
     public LoginResponse loginWithGoogle(String idToken, String deviceInfo, String ipAddress, boolean restore) {
@@ -117,6 +119,8 @@ public class AuthService {
                 stats.size(), top);
     }
 
+    private static final String ADMIN_WEB = "admin_web";
+
     private LoginResponse issueLogin(User user, String deviceInfo, String ipAddress, boolean restore) {
 
         if (user.getStatus() == UserStatus.BANNED)  throw new RuntimeException("403_001");
@@ -130,10 +134,14 @@ public class AuthService {
 
         user.updateLastLogin();
 
-        String accessToken  = jwtProvider.generateAccessToken(user.getId(), "USER");
+        // 한 계정 한 기기 (2026-12-30): 새로 로그인하면 번호를 올려 다른 기기 로그인을 끝냄
+        // 관리자 사이트(admin_web + 관리자 계정)는 0 = 폰 로그인을 끊지도, 끊기지도 않음
+        int sessionNo = ADMIN_WEB.equals(deviceInfo) && adminChecker.isAdmin(user) ? 0 : user.newSession();
+
+        String accessToken  = jwtProvider.generateAccessToken(user.getId(), "USER", sessionNo);
         String refreshToken = tokenService.newRefreshToken(user);
 
-        tokenService.saveRefreshToken(user, refreshToken, deviceInfo);
+        tokenService.saveRefreshToken(user, refreshToken, deviceInfo, sessionNo);
         saveLoginHistory(user, ipAddress, deviceInfo, LoginHistory.LoginStatus.SUCCESS);
 
         // consentCompleted = false면 동의 화면 표시

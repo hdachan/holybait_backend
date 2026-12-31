@@ -39,7 +39,13 @@ public class TokenService {
     // Refresh Token 저장 (SHA-256 해시)
     @Transactional
     public void saveRefreshToken(User user, String rawToken, String deviceInfo) {
+        saveRefreshToken(user, rawToken, deviceInfo, null);
+    }
+
+    @Transactional
+    public void saveRefreshToken(User user, String rawToken, String deviceInfo, Integer sessionNo) {
         RefreshToken refreshToken = RefreshToken.builder()
+                .sessionNo(sessionNo)
                 .user(user)
                 .tokenHash(hash(rawToken))
                 .deviceInfo(deviceInfo)
@@ -55,6 +61,12 @@ public class TokenService {
         String tokenHash = hash(rawRefreshToken);
         RefreshToken stored = refreshTokenRepository.findByTokenHash(tokenHash)
                 .orElseThrow(() -> new RuntimeException("401_003"));
+
+        // 한 계정 한 기기: 이 토큰을 받은 뒤 다른 기기에서 로그인했으면 이 기기만 끝냄
+        // (재사용 검사보다 먼저 — 아니면 새 기기 토큰까지 폐기됨)
+        if (isOtherLogin(stored)) {
+            throw new RuntimeException("401_005");
+        }
 
         // Reuse Detection — 이미 폐기된 토큰이 들어오면 전체 세션 폐기
         if (stored.isRevoked()) {
@@ -72,12 +84,23 @@ public class TokenService {
         stored.revoke();
 
         User user = stored.getUser();
-        String newAccessToken = jwtProvider.generateAccessToken(user.getId(), "USER");
+        String newAccessToken = jwtProvider.generateAccessToken(user.getId(), "USER", stored.getSessionNo());
         String newRefreshToken = newRefreshToken(user);
 
-        saveRefreshToken(user, newRefreshToken, deviceInfo);
+        saveRefreshToken(user, newRefreshToken, deviceInfo, stored.getSessionNo());
 
         return new TokenPair(newAccessToken, newRefreshToken);
+    }
+
+    /** 토큰의 로그인 번호가 계정의 지금 번호와 다름 = 다른 기기에서 새로 로그인함 */
+    public static boolean isOtherLogin(Integer tokenSession, Integer userSession) {
+        if (userSession == null) return false; // 이 기능 전부터 로그인한 채 (아직 검사 안 함)
+        if (tokenSession != null && tokenSession == 0) return false; // 관리자 사이트
+        return !userSession.equals(tokenSession);
+    }
+
+    private boolean isOtherLogin(RefreshToken stored) {
+        return isOtherLogin(stored.getSessionNo(), stored.getUser().getSessionNo());
     }
 
     // 단일 기기 로그아웃

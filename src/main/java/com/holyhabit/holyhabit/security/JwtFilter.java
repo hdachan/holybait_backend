@@ -1,6 +1,7 @@
 package com.holyhabit.holyhabit.security;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.holyhabit.holyhabit.service.TokenService;
 import com.holyhabit.holyhabit.entity.User;
 import com.holyhabit.holyhabit.entity.UserStatus;
 import com.holyhabit.holyhabit.repository.UserRepository;
@@ -87,6 +88,12 @@ public class JwtFilter extends OncePerRequestFilter {
                 }
                 if (user.getStatus() == UserStatus.DELETED) {
                     writeError(response, 403, "403_002", "User is deleted");
+                    return;
+                }
+
+                // 한 계정 한 기기: 이 토큰 뒤에 다른 기기에서 로그인함
+                if (TokenService.isOtherLogin(jwtProvider.getSessionNo(token), user.getSessionNo())) {
+                    writeError(response, 401, "401_005", "Logged in on another device");
                     return;
                 }
 

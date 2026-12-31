@@ -26,7 +26,7 @@ class GuestLinkTest {
     private final UserCurrencyRepository currencies = mock(UserCurrencyRepository.class);
     private final CharacterStatRepository stats = mock(CharacterStatRepository.class);
     private final AuthService auth = new AuthService(users, mock(LoginHistoryRepository.class), oauth, tokens,
-            refresh, jwt, workouts, currencies, stats);
+            refresh, jwt, workouts, currencies, stats, new com.holyhabit.holyhabit.security.AdminChecker(""));
 
     private User guest;
     private User old;
@@ -42,7 +42,7 @@ class GuestLinkTest {
         when(users.findById(10L)).thenReturn(Optional.of(guest));
         when(users.findById(3L)).thenReturn(Optional.of(old));
         when(oauth.verifyGoogleToken(any())).thenReturn(new OAuthService.GoogleUserInfo("g-123", "a@b.c", "구글이름"));
-        when(jwt.generateAccessToken(anyLong(), any())).thenReturn("access");
+        when(jwt.generateAccessToken(anyLong(), any(), any())).thenReturn("access");
         when(tokens.newRefreshToken(any())).thenReturn("refresh");
         when(currencies.findByUserId(anyLong())).thenReturn(Optional.empty());
     }
